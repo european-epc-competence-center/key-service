@@ -169,15 +169,19 @@ Keep despite no app imports: `reflect-metadata`, `rxjs` (Nest peers), `pg` (Type
 
 ### Overrides (`package.json`)
 
-Only parents whose own range cannot reach a patched release are overridden. Everything else (`multer` 2.5.0 from `@nestjs/platform-express` 11.2.9, `body-parser` 2.4.0, `proxy-addr` 2.0.8, `qs` 6.17.1, `form-data` 4.0.6, `handlebars` 4.7.10, `fast-uri` 3.1.9, `js-yaml` 4.3.2 / 3.15.2, `brace-expansion` 1.1.21 / 5.0.12) resolves from the parent range. Do not put a `>=` floor on a package whose latest major is outside that range: the old `fast-uri` and `js-yaml` floors floated Ajv and cosmiconfig onto vulnerable newer majors.
+Only parents whose own range cannot reach a patched release are overridden. Everything else (`multer` 2.5.0 from `@nestjs/platform-express` 11.2.12, `body-parser` 2.4.0, `proxy-addr` 2.0.8, `qs` 6.17.1, `form-data` 4.0.6, `handlebars` 4.7.10, `fast-uri` 3.1.9, `js-yaml` 4.3.2 / 3.15.2) resolves from the parent range. Do not put a `>=` floor on a package whose latest major is outside that range: the old `fast-uri` and `js-yaml` floors floated Ajv and cosmiconfig onto vulnerable newer majors.
 
-- `undici@5` → `>=6.29.1 <7`. `@digitalbazaar/http-client` 3.x (`jsonld` 8, via `@eecc/rsa-rdfc-2025-cryptosuite`) requests undici 5, which is inside GHSA-2m5v-pch6-74hx / GHSA-qrxm-fqhp-jwvm / GHSA-9fm3-97px-rjf6. http-client 4.x already requests `^6.23.0` and resolves to 6.29.1 on its own. Stay below 7; undici 7+ breaks Jest.
-- `glob@10` and `glob@13` → `>=14.0.4 <15` (GHSA-3g3m-2fjr-6pw4). Jest, TypeORM 0.3, and `@nestjs/cli` 11 request glob 10 or 13. Call sites use `glob.sync` / `require("glob").sync`, which 14 still exports. glob 7 is not in the advisory range.
-- `minimatch@10` → `>=11.0.8 <12` (GHSA-g3hv-75wg-m249). `test-exclude` 7 calls `minimatch(path, pattern, options)`. minimatch 3.1.5 (fork-ts-checker) is below the affected range.
+- `undici@5` → `>=6.29.1 <7`. `@digitalbazaar/http-client` 3.x (`jsonld` 8, via `@eecc/rsa-rdfc-2025-cryptosuite`) requests undici 5. http-client 4.x already requests `^6.23.0`. Both resolve to 6.29.1, the patched 6.x line for GHSA-2m5v-pch6-74hx / GHSA-qrxm-fqhp-jwvm / GHSA-9fm3-97px-rjf6. Stay below 7; undici 7+ breaks Jest. Signing-path `fetch()` uses Node's bundled undici, not this package.
+- `glob@10` and `glob@13` → `>=14.0.4 <15` (GHSA-3g3m-2fjr-6pw4). Jest, TypeORM 0.3, and `@nestjs/cli` 11 request glob 10 or 13. Call sites use `glob.sync` / `require("glob").sync`, which 14 still exports. glob 7 is not in the advisory range. Production tree: `typeorm` → `glob@14.0.4` only, for the static migration glob in `database.config.ts`.
+- `minimatch@10` → `>=11.0.8 <12` (GHSA-g3hv-75wg-m249, fixed in 11.0.1). `test-exclude` 7 calls `minimatch(path, pattern, options)`. minimatch 3.1.5 (fork-ts-checker, dev-only) is below the affected range. Production minimatch is 11.0.8 via glob.
 
-`deepmerge` 4.3.1 (GHSA-gcqx-w48m-w2h4, prototype poisoning of the returned object) is the latest release and is only used by Jest and `fork-ts-checker-webpack-plugin` in the Nest CLI. No override can move it to a fix.
+- `brace-expansion@1` → `>=1.1.22 <2` and `brace-expansion@5` → `>=5.0.13 <6` (GHSA-6jwq-xf8q-xcwh). Lockfile resolves 1.1.22 and 5.1.2. `minimatch` 3.1.5 requests `^1.1.7` and `minimatch` 11 requests `^5.0.12`, both short of the fix. Selectors stay inside the major. Production use is the static migration glob in `database.config.ts`.
 
-`@nestjs/platform-express` depends on `multer` 2.5.0 directly (CVE-2026-77078, CVE-2026-113872). This app does not configure `fileFilter` or mount upload middleware. Express `^2.0.7` resolves `proxy-addr` 2.0.8 (CVE-2026-90711). This app does not set `trust proxy`.
+`deepmerge` 4.3.1: CVE-2026-93753 / GHSA-gcqx-w48m-w2h4 was rejected and the GHSA withdrawn (2026-11-16). Jest / Nest CLI only.
+
+`multer` 2.5.0 is the fix for CVE-2026-113872; CVE-2026-77078 is fixed since 2.3.0. This app does not mount upload middleware. `proxy-addr` 2.0.8 is the fix for CVE-2026-90711. This app does not set `trust proxy`. `qs` 6.17.1 and `body-parser` 2.4.0 are past CVE-2026-2391, CVE-2026-12590, and CVE-2026-111181. Express 5.3.0 does not fix an express CVE this tree still has.
+
+Runtime: `engines.node` is `>=24.22.3`. The image build stage is `node:24.22.3-alpine`. The runner stays `gcr.io/distroless/nodejs24-debian13:nonroot` (floating; rebuild with `--pull`). CI installs 24.22.3. That release is past the bundled-undici fix for GHSA-qrxm-fqhp-jwvm. HTTP/2 CVEs in it do not apply: the server is Express over HTTP/1. Optional TLS (`http-tls.config.ts`) is one context and does not set `SNICallback`, `addContext`, or `flushHeaders`. Remote `@context` fetch uses Node `fetch`.
 
 ### `@eecc/rsa-multikey` install
 

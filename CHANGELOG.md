@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- Raise the Node engine to `>=24.22.3` and pin the image build stage to `node:24.22.3-alpine`. Node 24.15 bundles undici 7.24.4, which is inside GHSA-qrxm-fqhp-jwvm. Signing uses Node `fetch` for `@context` URLs that are not already on disk. CI uses the same Node version. The distroless runner tag is still floating; rebuild it with `--pull`
+- Override `brace-expansion` 1.x to `>=1.1.22 <2` and 5.x to `>=5.0.13 <6` (GHSA-6jwq-xf8q-xcwh). The lockfile resolves 1.1.22 and 5.1.2. Parents still request 1.1.21 and 5.0.12. The production copy is only used for the static migration glob
+
+### Changed
+- Bump NestJS 11.2 packages to 11.2.12, `jose` to 6.2.18, and `@types/node` to 24.19.4
+- Stay on NestJS 11, TypeORM 0.3.31, and TypeScript 5.9.3
+
 ## [3.0.4] - 2026-11-11
 
 ### Security

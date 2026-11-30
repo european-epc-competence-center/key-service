@@ -1,5 +1,5 @@
 # Multi-stage build for production-ready Docker image
-FROM node:24-alpine AS base
+FROM node:24.22.3-alpine AS base
 
 # Install production dependencies
 FROM base AS deps

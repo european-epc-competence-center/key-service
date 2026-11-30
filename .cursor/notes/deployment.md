@@ -121,7 +121,7 @@ Full Helm deployment documentation: `helm/README.md`
 - Location: `docker/Dockerfile`
 - Multi-stage build for optimized image size
 - Node.js ≥22 runtime requirement (see `package.json`; image uses Node 24)
-- Runner stage: `gcr.io/distroless/nodejs24-debian13:nonroot`; OpenSSL tracks distroless rebuilds — use `docker build --pull`; runtime user **65532** (`nonroot`)
+- Build stage: `node:24.22.3-alpine`. Runner stage: `gcr.io/distroless/nodejs24-debian13:nonroot`; OpenSSL tracks distroless rebuilds — use `docker build --pull`; runtime user **65532** (`nonroot`)
 - Helm: `securityContext` uses `runAsUser` / `runAsGroup` **65532** (distroless `nonroot`)
 - `tsx` is dev-only so production images omit `esbuild` (Go stdlib scanner findings)
 - Production dependencies only in final image (PostgreSQL via `pg`; no `sqlite3`)

@@ -102,7 +102,7 @@ npm run migration:revert   # Rollback last migration
 - Hold majors that break peers: `typescript` 5.x (ts-jest), `@types/node` 24.x; ignore npm `typeorm@1.x` (unrelated/yanked line — stay on `0.3.x`)
 - `@eecc/rsa-multikey` should use `engines.node`, not `peerDependencies.node` (avoids installing the npm binary `node` package)
 - `npm audit fix` for non-breaking fixes; avoid `npm audit fix --force` (downgrades NestJS/Jest)
-- Node engine: `>=24.0.0`
+- Node engine: `>=24.22.3` (CI and the Docker build stage use 24.22.3)
 
 ## Environment Setup
 

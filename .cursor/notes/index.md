@@ -8,7 +8,7 @@ The Key Service is a NestJS-based API for signing verifiable credentials using m
 **License**: AGPL-3.0 (GNU Affero General Public License v3.0)  
 **Author**: Christian Fries  
 **Technology Stack**: NestJS, TypeScript, PostgreSQL, Docker  
-**Node.js**: ≥24.0.0
+**Node.js**: ≥24.22.3
 
 ## Project Structure
 
@@ -88,7 +88,7 @@ Based on `docs/security_and_key_management_concept.md`, the system implements:
 
 ### Environment
 
-- Node.js >=24.0.0
+- Node.js >=24.22.3
 - PostgreSQL test DB required for tests (`docker/docker-compose.test.yml`)
 - Docker support for containerized deployment
 
@@ -116,7 +116,7 @@ All signing and generation requests use:
 ## Notes Files Reference
 
 - [architecture.md](./architecture.md) - Detailed technical architecture
-- [security.md](./security.md) - Security implementation, audit framework, dependency/supply-chain notes (overrides left only for `undici@5`, `glob@10`/`glob@13`, `minimatch@10`; `deepmerge` 4.3.1 has no patched release)
+- [security.md](./security.md) - Security implementation, audit framework, dependency/supply-chain notes (overrides for `undici@5`, `glob@10`/`glob@13`, `minimatch@10`; Node 24.22.3 is the current 24 LTS security release)
 - [data-integrity-signatures.md](./data-integrity-signatures.md) - Data Integrity proof implementation (Ed25519, ES256)
 - [input-validation-implementation.md](./input-validation-implementation.md) - Input validation security implementation (2025-10-07)
 - [development.md](./development.md) - Development workflows and patterns
