@@ -38,7 +38,7 @@ key-service/
 ## Core Features
 
 - **Multiple Signature Types**: JWT, Data Integrity, SD-JWT
-- **Key Management**: Ed25519, ES256, PS256 algorithm support
+- **Key Management**: Ed25519, ES256 (P-256), PS256. Potential migration: `docs/jose-algorithm-roadmap.md`
 - **Encrypted Storage**: Keys encrypted using secret service
 - **Request Encryption**: AES-256-GCM decryption of encrypted incoming requests in service layer (responses are plain JSON)
 - **Verifiable Credentials**: W3C VC Data Model 2.0 compliant
@@ -117,7 +117,7 @@ All signing and generation requests use:
 
 - [architecture.md](./architecture.md) - Detailed technical architecture
 - [security.md](./security.md) - Security implementation, audit framework, dependency/supply-chain notes (overrides for `undici@5`, `glob@10`/`glob@13`, `minimatch@10`; Node 24.22.3 is the current 24 LTS security release)
-- [data-integrity-signatures.md](./data-integrity-signatures.md) - Data Integrity proof implementation (Ed25519, ES256)
+- [data-integrity-signatures.md](./data-integrity-signatures.md) - Data Integrity proofs (`eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, `@eecc/rsa-rdfc-2025-cryptosuite`)
 - [input-validation-implementation.md](./input-validation-implementation.md) - Input validation security implementation (2025-10-07)
 - [development.md](./development.md) - Development workflows and patterns
 - [deployment.md](./deployment.md) - Helm, Docker and deployment configuration
@@ -126,6 +126,7 @@ All signing and generation requests use:
 ## Implementation Plans
 
 - [postgresql-mtls.md](../plans/postgresql-mtls.md) - PostgreSQL mTLS rollout (Helm, Docker Compose, code, cert generation)
+- [jose-algorithm-roadmap.md](../../docs/jose-algorithm-roadmap.md) - Potential roadmap only. Ed25519 and ES256 stay issued. Target is ML-DSA-87 (RFC 9964) if `draft-jones-jose-update-alg-recommendations-00` proceeds
 
 ## Quick Start Commands
 

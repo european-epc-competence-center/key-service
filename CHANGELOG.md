@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Potential JOSE algorithm roadmap in `docs/jose-algorithm-roadmap.md`. Records how `draft-jones-jose-update-alg-recommendations-00` would deprecate this service's Ed25519 and ES256 issuance, and a staged move toward ML-DSA-87 (RFC 9964). Issued algorithms are unchanged
+
 ### Security
 - Raise the Node engine to `>=24.22.3` and pin the image build stage to `node:24.22.3-alpine`. Node 24.15 bundles undici 7.24.4, which is inside GHSA-qrxm-fqhp-jwvm. Signing uses Node `fetch` for `@context` URLs that are not already on disk. CI uses the same Node version. The distroless runner tag is still floating; rebuild it with `--pull`
 - Override `brace-expansion` 1.x to `>=1.1.22 <2` and 5.x to `>=5.0.13 <6` (GHSA-6jwq-xf8q-xcwh). The lockfile resolves 1.1.22 and 5.1.2. Parents still request 1.1.21 and 5.0.12. The production copy is only used for the static migration glob

@@ -847,5 +847,6 @@ This is a security-critical component. Please open [issues](https://github.com/e
 - [Docker setup](docker/README.md) — image build, Compose, signing key
 - [Helm chart](helm/README.md) — Kubernetes deployment and production secret management
 - [Security and Key Management Concept](docs/security_and_key_management_concept.md)
+- [JOSE algorithm roadmap](docs/jose-algorithm-roadmap.md) — potential move off Ed25519 and ES256; current algorithms unchanged
 - [Changelog](CHANGELOG.md)
 - [Security Report](SECURITY_REPORT.md)

@@ -6,19 +6,22 @@ The Key Service supports W3C Data Integrity proofs for Verifiable Credentials an
 
 ## Supported Signature Algorithms
 
+Selection is in `apps/app/src/signing-services/data-integrity-signing.service.ts`. Proof `type` is `DataIntegrityProof`.
+
 ### EdDSA RDFC 2022 (Ed25519)
-- **Algorithm**: EdDSA with Ed25519 curve
+- **Algorithm**: EdDSA with Ed25519. A potential later replacement is described in `docs/jose-algorithm-roadmap.md`. This suite stays in use.
 - **Library**: `@digitalbazaar/eddsa-rdfc-2022-cryptosuite` + `@digitalbazaar/data-integrity`
 - **Key library**: `@digitalbazaar/ed25519-multikey`
-- Implementation: `apps/app/src/signing-services/data-integrity-signing.service.ts`
 
-### ES256Signature2020 (EcdsaSecp256r1Signature2019)
-- **Algorithm**: ECDSA with P-256 curve (ES256)
-- **Library**: `@eecc/es256-signature-2020` (npm package)
-- **Proof Type**: `EcdsaSecp256r1Signature2019`
-- **Key Type**: `JsonWebKey2020` with EC P-256
-- **Context**: `https://w3id.org/security/suites/jws-2020/v1` (automatically added by the library)
-- **Auto Context Injection**: The library automatically adds the jws-2020 context to signed credentials and presentations
+### ECDSA RDFC 2019 (ES256)
+- **Algorithm**: ECDSA. This service generates `curve: 'P-256'` only (`KeyService.generateEcdsaMultikey`), which the suite hashes with SHA-256. The same library can generate `P-384`; that path is unused. See `docs/jose-algorithm-roadmap.md`.
+- **Library**: `@digitalbazaar/ecdsa-rdfc-2019-cryptosuite`
+- **Key library**: `@digitalbazaar/ecdsa-multikey`
+
+### RSA RDFC 2025 (PS256)
+- **Algorithm**: RSA-PSS with SHA-256. Not in that draft's deprecation list.
+- **Library**: `@eecc/rsa-rdfc-2025-cryptosuite`
+- **Key library**: `@eecc/rsa-multikey` (default modulus 4096)
 
 ## Implementation Details
 
@@ -26,60 +29,11 @@ The Key Service supports W3C Data Integrity proofs for Verifiable Credentials an
 
 `DocumentLoaderService` uses `JsonLdContextCache` for filesystem-backed contexts (`contexts/` in the image, optional `/contexts` mount). Bundled URLs are not fetched; unknown URLs still use HTTP/IPFS with an in-memory TTL cache. See `contexts/README.md`.
 
-### ES256Signature2020 Custom Suite
+### Service integration
 
-The ES256Signature2020 suite is a custom implementation following the Digital Bazaar signature suite pattern:
+`DataIntegritySigningService` builds `new DataIntegrityProof({ signer: keyPair.signer(), cryptosuite })`. The cryptosuite is `eddsaRdfc2022CryptoSuite`, `ecdsaRdfc2019CryptoSuite`, or `rsaRdfc2025CryptoSuite`, chosen from `keyPair.signatureType`. Keys are Multikey (`publicKeyMultibase` / `secretKeyMultibase`) from `KeyService.getKeyPair`.
 
-```typescript
-export class ES256Signature2020 extends LinkedDataSignature {
-  // Extends jsonld-signatures LinkedDataSignature base class
-  // Implements sign() and verifySignature() methods
-  // Uses base58btc multibase encoding for proof values
-}
-```
-
-#### Key Features:
-1. **Multibase Encoding**: Proof values use base58btc encoding with `z` prefix
-2. **JOSE Integration**: Utilizes `jose` library for ES256 signing and verification
-3. **Dual-mode Signing**: Supports both JWT (string) and Data Integrity (Uint8Array) data formats
-4. **Verification Method**: Automatically handles key metadata and verification method resolution
-
-### Service Integration
-
-The `DataIntegritySigningService` handles both Ed25519 and ES256 signatures:
-
-```typescript
-// Signature type detection
-if (keyPair.signatureType === SignatureType.ED25519_2020) {
-  suite = new Ed25519Signature2020({ key: keyPair });
-} else if (keyPair.signatureType === SignatureType.ES256) {
-  // ES256 requires explicit signer/verifier initialization
-  const signer = await keyPair.signer();
-  const verifier = await keyPair.verifier();
-  suite = new ES256Signature2020({ signer, verifier });
-}
-```
-
-### Signer/Verifier Architecture
-
-#### KeyService Integration
-The `KeyService` provides signer and verifier functions for ES256 keys:
-
-- **Signer**: Returns object with `sign()` method that accepts `Uint8Array` or `string`
-- **Verifier**: Returns object with `verify()` method for signature validation
-- **Dual Mode**: Handles both JWT signing (string input) and Data Integrity signing (Uint8Array input)
-
-#### Key Format
-ES256 keys use JWK format:
-```json
-{
-  "kty": "EC",
-  "crv": "P-256",
-  "x": "...",
-  "y": "...",
-  "d": "..." // private key only
-}
-```
+ES256 public keys are P-256. The same `ecdsa-multikey` package can generate `P-384`.
 
 ## Usage
 
@@ -109,27 +63,11 @@ const signedVP = await dataIntegritySigningService.signPresentation(
 
 ## Proof Structure
 
-### ES256 Data Integrity Proof Example
-
-```json
-{
-  "type": "EcdsaSecp256r1Signature2019",
-  "created": "2024-01-01T00:00:00Z",
-  "verificationMethod": "did:web:example.com#key-1",
-  "proofPurpose": "assertionMethod",
-  "proofValue": "z..." // base58btc encoded signature
-}
-```
+Proofs use `type: "DataIntegrityProof"` and a `cryptosuite` of `eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, or the RSA suite from `@eecc/rsa-rdfc-2025-cryptosuite`.
 
 ## Testing
 
-Tests are located in `data-integrity-signing.service.spec.ts`:
-- ES256 VC V1 and V2 signing tests
-- ES256 VP signing with challenge/domain
-- Tests verify proof structure, signature format, credential integrity, and context inclusion
-- **Context Verification**: All ES256 tests verify that `https://w3id.org/security/suites/jws-2020/v1` is present in the signed result's `@context`
-
-**Note**: ES256 tests pass in isolation but may have test ordering issues when run together. This is a test infrastructure issue, not an implementation problem.
+Tests are in `data-integrity-signing.service.spec.ts`. Proofs are `DataIntegrityProof` with `cryptosuite` `eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, or `rsa-rdfc-2025`.
 
 ## Error Handling
 
@@ -144,8 +82,7 @@ Signing failures from `@digitalbazaar/vc` / jsonld attach structured `error.deta
 
 ## References
 
-- [W3C Data Integrity Specification](https://w3c.github.io/vc-data-integrity/)
-- [jsonld-signatures Library](https://github.com/digitalbazaar/jsonld-signatures)
-- [ECDSA Secp256r1 Signature 2019](https://w3c-ccg.github.io/lds-ecdsa-secp256r1-2019/)
-- [JSON Web Signature 2020](https://w3c-ccg.github.io/lds-jws2020/)
+- [W3C Data Integrity](https://www.w3.org/TR/vc-data-integrity/)
+- [ECDSA cryptosuites](https://www.w3.org/TR/vc-di-ecdsa/) (`ecdsa-rdfc-2019`, P-256 and P-384)
+- [EdDSA cryptosuites](https://www.w3.org/TR/vc-di-eddsa/)
 

@@ -24,9 +24,12 @@
 
 ### Secure Key Generation
 
-- High-entropy 256-bit key generation using SecureRandom
-- Support for Ed25519, ES256, PS256 algorithms
+- Support for Ed25519, ES256 (P-256), and PS256 (RSA-PSS SHA-256, `@eecc/rsa-multikey` default modulus 4096)
 - Keys never exist in decrypted form outside security module
+
+### JOSE algorithm status
+
+Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migration is documented in `docs/jose-algorithm-roadmap.md` (`draft-jones-jose-update-alg-recommendations-00`, target ML-DSA-87 per RFC 9964). No code change is attached to that document.
 
 ### Memory Security
 
