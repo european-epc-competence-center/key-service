@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { SignatureType } from "../types/key-types.enum";
 import {
   KeyPair,
@@ -13,17 +13,31 @@ import * as EcdsaMultikey from "@digitalbazaar/ecdsa-multikey";
 // @ts-ignore
 import * as RsaMultikey from "@eecc/rsa-multikey";
 import { VerificationMethod } from "../types/verification-method.types";
-import { KeyResponse } from "../types/request.types";
+import {
+  KeyAttestationResponse,
+  KeyResponse,
+} from "../types/request.types";
 import { KeyStorageService } from "./key-storage.service";
 import { KeyExportService, KEY_EXPORT_VERSION } from "./key-export.service";
 import { KeyType } from "../types";
-import { UnsupportedException } from "../types/custom-exceptions";
+import { KeyBackendId } from "../types/key-backend.enum";
+import {
+  ConfigurationException,
+  KeyException,
+  UnsupportedException,
+} from "../types/custom-exceptions";
+import {
+  AzureManagedHsmAttestationEvidence,
+  AzureManagedHsmService,
+} from "../azure-managed-hsm";
 
 @Injectable()
 export class KeyService {
   constructor(
     private readonly keyStorageService: KeyStorageService,
-    private readonly keyExportService: KeyExportService
+    private readonly keyExportService: KeyExportService,
+    @Optional()
+    private readonly azureManagedHsmService?: AzureManagedHsmService
   ) {}
 
   async generateKeyPair(
@@ -215,6 +229,67 @@ export class KeyService {
   }
 
   /**
+   * Hand out Managed HSM key attestation for an authorized caller.
+   * Uses the cached row when present unless `refresh` is true.
+   */
+  async getKeyAttestation(
+    identifier: string,
+    secrets: string[],
+    refresh = false
+  ): Promise<KeyAttestationResponse> {
+    this.assertSecrets(secrets);
+    const { row } = await this.keyStorageService.authorizeKeyAccess(
+      identifier,
+      secrets
+    );
+
+    if (row.backend !== KeyBackendId.AZURE_MANAGED_HSM) {
+      throw new UnsupportedException(
+        "Key attestation is only available for Azure Managed HSM-backed keys"
+      );
+    }
+
+    if (!row.azureKeyName) {
+      throw new KeyException(
+        `HSM key for identifier ${identifier} is missing azureKeyName`
+      );
+    }
+
+    if (!refresh && row.attestation) {
+      return {
+        backend: KeyBackendId.AZURE_MANAGED_HSM,
+        identifier,
+        azureKeyId: row.azureKeyId,
+        azureKeyName: row.azureKeyName,
+        attestation: parseStoredAttestation(row.attestation),
+        attestationFetchedAt: row.attestationFetchedAt?.toISOString() ?? null,
+        refreshed: false,
+      };
+    }
+
+    const azure = this.requireAzureManagedHsm();
+    const version = versionFromAzureKeyId(row.azureKeyId);
+    const evidence = await azure.getKeyAttestation(row.azureKeyName, version);
+    const fetchedAt = new Date();
+    const serialized = JSON.stringify(evidence);
+    await this.keyStorageService.updateAttestation(
+      identifier,
+      serialized,
+      fetchedAt
+    );
+
+    return {
+      backend: KeyBackendId.AZURE_MANAGED_HSM,
+      identifier,
+      azureKeyId: row.azureKeyId,
+      azureKeyName: row.azureKeyName,
+      attestation: evidence,
+      attestationFetchedAt: fetchedAt.toISOString(),
+      refreshed: true,
+    };
+  }
+
+  /**
    * Decrypt a stored key with `secrets` and return it as a passphrase-encrypted
    * compact JWE. The original key stays in storage.
    */
@@ -287,6 +362,16 @@ export class KeyService {
     if (!secrets || secrets.length === 0) {
       throw new Error("At least one secret must be provided");
     }
+  }
+
+  private requireAzureManagedHsm(): AzureManagedHsmService {
+    if (!this.azureManagedHsmService?.isEnabled()) {
+      throw new ConfigurationException(
+        "Azure Managed HSM is not enabled. Set AZURE_MANAGED_HSM_ENABLED=true " +
+          "and AZURE_MANAGED_HSM_URL to retrieve key attestation."
+      );
+    }
+    return this.azureManagedHsmService;
   }
 
   private assertMultibaseKey<
@@ -372,5 +457,27 @@ export class KeyService {
     throw new UnsupportedException(
       `Unsupported signature type ${signatureType}`
     );
+  }
+}
+
+function versionFromAzureKeyId(azureKeyId: string | null): string | undefined {
+  if (!azureKeyId) {
+    return undefined;
+  }
+  const parts = azureKeyId.split("/").filter(Boolean);
+  // …/keys/{name}/{version}
+  if (parts.length < 2 || parts[parts.length - 2] === "keys") {
+    return undefined;
+  }
+  return parts[parts.length - 1];
+}
+
+function parseStoredAttestation(
+  attestation: string
+): AzureManagedHsmAttestationEvidence {
+  try {
+    return JSON.parse(attestation) as AzureManagedHsmAttestationEvidence;
+  } catch {
+    throw new KeyException("Stored key attestation is not valid JSON");
   }
 }

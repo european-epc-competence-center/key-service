@@ -27,7 +27,8 @@ key-service/
 │   └── test/                   # Test configuration and E2E tests
 ├── contexts/                   # Bundled JSON-LD @context cache (incl. `gs1/`; inject extras at /contexts)
 ├── docker/                     # Docker configuration
-├── docs/                       # Security and architecture documentation
+├── docs/                       # Security and architecture documentation (incl. `azure-managed-hsm-integration.md`)
+│                               # Azure HSM Nest module: `apps/app/src/azure-managed-hsm/` (optional, disabled by default)
 ├── helm/                       # Kubernetes Helm chart
 ├── migrations/                 # Database migrations
 ├── scripts/                    # Build and release scripts
@@ -100,6 +101,7 @@ Based on `docs/security_and_key_management_concept.md`, the system implements:
 - `POST /generate` - Generate new key pairs (algorithms: Ed25519, ES256, PS256). Response is `{ verificationMethod, signatureType, keyType }`, same shape as `POST /import`
 - `POST /export` - Export a stored key as a passphrase-encrypted compact JWE (`PBES2-HS512+A256KW` + `A256GCM`). Caller sends storage `secrets` plus a `passphrase`
 - `POST /import` - Import that JWE with the `passphrase` and store it under new `secrets` (optional new `identifier`). Response is `{ verificationMethod, signatureType, keyType }` from the stored row. The JWE protected header carries the same two type fields so the file can be identified before decrypt
+- `POST /attestation` - Hand out Azure Managed HSM key attestation (`identifier` + `secrets`, optional `refresh`). HSM keys only; uses row cache or live `getKeyAttestation`
 - **Note**: All POST endpoints automatically support encrypted requests (decryption handled in AppService layer for enhanced security)
 - `GET /health` - General health check
 - `GET /health/liveness` - Kubernetes liveness probe
@@ -117,6 +119,7 @@ All signing and generation requests use:
 
 - [architecture.md](./architecture.md) - Detailed technical architecture
 - [security.md](./security.md) - Security implementation, audit framework, dependency/supply-chain notes (overrides for `undici@5`, `glob@10`/`glob@13`, `minimatch@10`; Node 24.22.3 is the current 24 LTS security release)
+- [azure-managed-hsm.md](./azure-managed-hsm.md) - Optional Azure Managed HSM Nest module: enable/env, API map (create/sign-hash/attestation), integration status
 - [data-integrity-signatures.md](./data-integrity-signatures.md) - Data Integrity proofs (`eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, `@eecc/rsa-rdfc-2025-cryptosuite`)
 - [input-validation-implementation.md](./input-validation-implementation.md) - Input validation security implementation (2025-10-07)
 - [development.md](./development.md) - Development workflows and patterns
@@ -158,6 +161,7 @@ npm run build
 - `apps/app/src/types/` - Core type definitions
 - `package.json` - Dependencies and scripts
 - `docs/security_and_key_management_concept.md` - Security architecture concept
+- `docs/azure-managed-hsm-integration.md` - Branch guide: Azure Managed HSM `KeyBackend`, `signer()` hook, schema, PR split (EUBW device custody)
 - `security_audit/security_review_prompt.md` - Comprehensive multi-agent security audit framework
 - `SECURITY_REPORT.md` - External security analysis report; reformatted for pandoc PDF compilation (no emojis, correct heading hierarchy, list spacing, `lang: en`, fancyhdr)
 - `CHANGELOG.md` - Version history and changes (current: v2.7.0)

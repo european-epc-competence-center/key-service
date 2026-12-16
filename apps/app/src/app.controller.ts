@@ -8,6 +8,7 @@ import {
 import { AppService } from "./app.service";
 import { SignType } from "./types/sign-types.enum";
 import {
+  AttestationRequestDto,
   ExportKeyRequestDto,
   GenerateRequestDto,
   ImportKeyRequestDto,
@@ -71,6 +72,18 @@ export class AppController {
     body: KeyRequestDto | EncryptedPayloadDto
   ) {
     return this.appService.deleteKey(body);
+  }
+
+  /**
+   * Hand out Managed HSM key attestation for an authorized key.
+   * Body: `identifier`, `secrets`, optional `refresh` (re-fetch from Azure).
+   */
+  @Post("attestation")
+  getKeyAttestation(
+    @Body(new RequestBodyValidationPipe(AttestationRequestDto))
+    body: AttestationRequestDto | EncryptedPayloadDto
+  ) {
+    return this.appService.getKeyAttestation(body);
   }
 
   @Post("export")

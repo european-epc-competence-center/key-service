@@ -5,6 +5,7 @@
 // Key types
 export * from "./key-types.enum";
 export * from "./key-format.enum";
+export * from "./key-backend.enum";
 export * from "./keypair.types";
 
 // Sign types

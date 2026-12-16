@@ -5,6 +5,8 @@ import {
 import { VerificationMethod } from "./verification-method.types";
 import { SignatureType } from "./key-types.enum";
 import { KeyType } from "./key-format.enum";
+import { KeyBackendId } from "./key-backend.enum";
+import type { AzureManagedHsmAttestationEvidence } from "../azure-managed-hsm/azure-managed-hsm.types";
 
 /**
  * Request body type for signing operations
@@ -58,4 +60,19 @@ export interface KeyResponse {
   verificationMethod: VerificationMethod;
   signatureType: SignatureType;
   keyType: KeyType;
+}
+
+/**
+ * `POST /attestation` response — Managed HSM key attestation evidence for
+ * provider SKA / custody proofs. Software-backed keys are rejected.
+ */
+export interface KeyAttestationResponse {
+  backend: KeyBackendId.AZURE_MANAGED_HSM;
+  identifier: string;
+  azureKeyId: string | null;
+  azureKeyName: string | null;
+  attestation: AzureManagedHsmAttestationEvidence;
+  attestationFetchedAt: string | null;
+  /** True when Azure was queried on this request (vs cached row). */
+  refreshed: boolean;
 }

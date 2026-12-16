@@ -14,7 +14,8 @@ AppModule
 ├── FailedAttemptsCacheService (security)
 ├── JwtSigningService (JWT-VC signing)
 ├── DataIntegritySigningService (DI proofs - Ed25519 & ES256)
-│   └── Uses ES256Signature2020 custom suite
+├── AzureManagedHsmModule (optional; see azure-managed-hsm.md)
+│   └── AzureManagedHsmService — create / sign-digest / attestation
 └── DocumentLoaderService (JSON-LD) → JsonLdContextCache (filesystem)
 ```
 

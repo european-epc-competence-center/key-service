@@ -12,6 +12,7 @@ import {
   MinLength,
   Matches,
   IsBase64,
+  IsBoolean,
 } from "class-validator";
 import { Type, Transform } from "class-transformer";
 import {
@@ -200,6 +201,34 @@ export class GenerateRequestDto extends KeyRequestDto {
     message: `Key type must be one of: ${Object.values(KeyType).join(", ")}`,
   })
   keyType!: KeyType;
+}
+
+/**
+ * DTO for Managed HSM key attestation (`POST /attestation`).
+ * `secrets` prove ownership. Optional `refresh` re-fetches from Azure.
+ */
+export class AttestationRequestDto extends KeyRequestDto {
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null || value === "") {
+      return undefined;
+    }
+    if (typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "string") {
+      const normalized = value.trim().toLowerCase();
+      if (["true", "1", "yes"].includes(normalized)) {
+        return true;
+      }
+      if (["false", "0", "no"].includes(normalized)) {
+        return false;
+      }
+    }
+    return value;
+  })
+  @IsBoolean({ message: "refresh must be a boolean" })
+  refresh?: boolean;
 }
 
 /**

@@ -41,6 +41,7 @@ Key values in `helm/values.yaml`:
 - `keyService.tag` - Image tag (default: `latest`)
 - `keyService.replicas` - Number of replicas (default: `1`)
 - `keyService.requestEncryption.enabled` - Enable request encryption (default: `false`)
+- `keyService.azureManagedHsm.enabled` / `url` / `keyPrefix` / `workloadIdentity` - optional Managed HSM (default disabled; see `azure-managed-hsm.md`)
 - `keyService.resources` - CPU/memory limits
 - `postgresql.enabled` - Deploy PostgreSQL (default: `true`)
 
@@ -168,6 +169,11 @@ DB_SSL=false
 # Application Configuration
 NODE_ENV=production
 SIGNING_KEY_PATH=/run/secrets/signing-key
+
+# Azure Managed HSM (optional; disabled by default — see azure-managed-hsm.md)
+# AZURE_MANAGED_HSM_ENABLED=true
+# AZURE_MANAGED_HSM_URL=https://myhsm.managedhsm.azure.net
+# AZURE_MANAGED_HSM_KEY_PREFIX=ks-
 
 # CORS Configuration (optional)
 CORS_ENABLED=true

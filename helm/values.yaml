@@ -80,6 +80,21 @@ keyService:
     mountPath: /contexts
     existingConfigMap: ""
 
+  # Azure Key Vault Managed HSM (optional device custody).
+  # Disabled by default. When enabled, keys are created as EC-HSM / RSA-HSM;
+  # private material never leaves the HSM. Prefer AKS workload identity.
+  # See docs/azure-managed-hsm-integration.md and .cursor/notes/azure-managed-hsm.md
+  azureManagedHsm:
+    enabled: false
+    # https://{name}.managedhsm.azure.net
+    url: ""
+    keyPrefix: ""
+    # Optional: set azure.workload.identity/use: "true" on the pod via
+    # workloadIdentity.enabled and serviceAccount annotations below.
+    workloadIdentity:
+      enabled: false
+      clientId: ""
+
   # Signing key configuration
   # ⚠️ WARNING: Auto-generated signing key is ONLY for dev/test!
   # For PRODUCTION: Use HashiCorp Vault to mount the signing key

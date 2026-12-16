@@ -79,6 +79,20 @@ spec:
             - name: REQUEST_ENCRYPTION_ENABLED
               value: "false"
             {{- end }}
+            - name: AZURE_MANAGED_HSM_ENABLED
+              value: {{ .Values.keyService.azureManagedHsm.enabled | quote }}
+            {{- if .Values.keyService.azureManagedHsm.url }}
+            - name: AZURE_MANAGED_HSM_URL
+              value: {{ .Values.keyService.azureManagedHsm.url | quote }}
+            {{- end }}
+            {{- if .Values.keyService.azureManagedHsm.keyPrefix }}
+            - name: AZURE_MANAGED_HSM_KEY_PREFIX
+              value: {{ .Values.keyService.azureManagedHsm.keyPrefix | quote }}
+            {{- end }}
+            {{- if and .Values.keyService.azureManagedHsm.workloadIdentity.enabled .Values.keyService.azureManagedHsm.workloadIdentity.clientId }}
+            - name: AZURE_CLIENT_ID
+              value: {{ .Values.keyService.azureManagedHsm.workloadIdentity.clientId | quote }}
+            {{- end }}
           volumeMounts:
             - name: signing-key
               mountPath: /run/secrets/signing-key

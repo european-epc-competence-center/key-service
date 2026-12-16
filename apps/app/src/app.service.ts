@@ -5,6 +5,7 @@ import { KeyService } from "./key-services/key.service";
 import { PayloadEncryptionService } from "./key-services/payload-encryption.service";
 import { SignType } from "./types/sign-types.enum";
 import {
+  AttestationRequestDto,
   GenerateRequestDto,
   KeyRequestDto,
   SignRequestDto,
@@ -13,7 +14,7 @@ import {
   ImportKeyRequestDto,
 } from "./types/request.dto";
 import { VerifiableCredential, VerifiablePresentation } from "./types/verifiable-credential.types";
-import { KeyResponse } from "./types";
+import { KeyAttestationResponse, KeyResponse } from "./types";
 import { EncryptedPayloadDto } from "./types/encrypted-payload.dto";
 
 @Injectable()
@@ -233,6 +234,18 @@ export class AppService {
     
     const { identifier, secrets } = decryptedRequest;
     return await this.keyService.deleteKey(identifier, secrets);
+  }
+
+  async getKeyAttestation(
+    request: AttestationRequestDto | EncryptedPayloadDto
+  ): Promise<KeyAttestationResponse> {
+    const { identifier, secrets, refresh } =
+      this.decryptPayloadIfNeeded<AttestationRequestDto>(request);
+    return await this.keyService.getKeyAttestation(
+      identifier,
+      secrets,
+      refresh === true
+    );
   }
 
   async exportKey(

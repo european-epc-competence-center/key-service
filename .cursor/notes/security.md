@@ -125,7 +125,7 @@ Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migratio
 
 - Internal API for key operations
 - No direct external access to private keys
-- Potential for hardware security module integration
+- Azure Managed HSM backend plan: `docs/azure-managed-hsm-integration.md` (optional `KEY_BACKEND`; ES256/PS256; no private key export)
 
 ## Security Audit and Analysis
 

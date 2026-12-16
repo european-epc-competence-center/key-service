@@ -14,12 +14,15 @@ import { DocumentLoaderService } from "./utils/document-loader.service";
 import { EncryptedKey } from "./key-services/entities/encrypted-key.entity";
 import { databaseConfig } from "./config/database.config";
 import { HealthModule } from "./health/health.module";
+import { AzureManagedHsmModule } from "./azure-managed-hsm";
 
 @Module({
   imports: [
     TypeOrmModule.forRoot(databaseConfig),
     TypeOrmModule.forFeature([EncryptedKey]),
     HealthModule,
+    // Optional device-custody backend; disabled unless AZURE_MANAGED_HSM_* is set.
+    AzureManagedHsmModule.forRoot(),
   ],
   controllers: [AppController],
   providers: [
