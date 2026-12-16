@@ -204,8 +204,9 @@ export class GenerateRequestDto extends KeyRequestDto {
 }
 
 /**
- * DTO for Managed HSM key attestation (`POST /attestation`).
- * `secrets` prove ownership. Optional `refresh` re-fetches from Azure.
+ * DTO for key attestation (`POST /attestation`).
+ * `secrets` prove ownership. Optional `refresh` re-issues a software
+ * attestation or re-fetches Azure Managed HSM attestation.
  */
 export class AttestationRequestDto extends KeyRequestDto {
   @IsOptional()

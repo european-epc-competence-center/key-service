@@ -185,6 +185,35 @@ describe("SecretService", () => {
     });
   });
 
+  describe("deriveMountedSecret", () => {
+    it("derives a stable key from the mounted secret and separates infos", () => {
+      const service = new SecretService();
+      const first = service.deriveMountedSecret("software-key-attestation", 32);
+      const again = service.deriveMountedSecret("software-key-attestation", 32);
+      const otherInfo = service.deriveMountedSecret("other-purpose", 32);
+
+      expect(first).toEqual(again);
+      expect(first).toHaveLength(32);
+      expect(otherInfo.equals(first)).toBe(false);
+
+      (fs.readFileSync as jest.Mock).mockReturnValue(
+        "a-different-mounted-secret-that-is-long-enough"
+      );
+      const otherSecret = new SecretService().deriveMountedSecret(
+        "software-key-attestation",
+        32
+      );
+      expect(otherSecret.equals(first)).toBe(false);
+    });
+
+    it("rejects an empty derivation info", () => {
+      const service = new SecretService();
+      expect(() => service.deriveMountedSecret("")).toThrow(
+        "Mounted-secret derivation info is required"
+      );
+    });
+  });
+
   describe("encrypt and decrypt", () => {
     beforeEach(async () => {
       const module: TestingModule = await Test.createTestingModule({

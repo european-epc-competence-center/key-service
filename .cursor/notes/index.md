@@ -55,10 +55,11 @@ key-service/
 3. **KeyStorageService** - Database operations for encrypted keys
 4. **SecretService** - Encryption/decryption of key materials
 5. **PayloadEncryptionService** - AES-256-GCM request decryption (clients send encrypted, service responds plain)
-6. **JwtSigningService** - JWT-VC signing implementation
-7. **DataIntegritySigningService** - Data Integrity proof signing
-8. **FailedAttemptsCacheService** - Security rate limiting
-9. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ network fallback)
+6. **SoftwareKeyAttestationService** - software `POST /attestation` (same evidence shape as Azure HSM; see azure-managed-hsm.md)
+7. **JwtSigningService** - JWT-VC signing implementation
+8. **DataIntegritySigningService** - Data Integrity proof signing
+9. **FailedAttemptsCacheService** - Security rate limiting
+10. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ network fallback)
 
 ### Database
 
@@ -101,7 +102,7 @@ Based on `docs/security_and_key_management_concept.md`, the system implements:
 - `POST /generate` - Generate new key pairs (algorithms: Ed25519, ES256, PS256). Response is `{ verificationMethod, signatureType, keyType }`, same shape as `POST /import`
 - `POST /export` - Export a stored key as a passphrase-encrypted compact JWE (`PBES2-HS512+A256KW` + `A256GCM`). Caller sends storage `secrets` plus a `passphrase`
 - `POST /import` - Import that JWE with the `passphrase` and store it under new `secrets` (optional new `identifier`). Response is `{ verificationMethod, signatureType, keyType }` from the stored row. The JWE protected header carries the same two type fields so the file can be identified before decrypt
-- `POST /attestation` - Hand out Azure Managed HSM key attestation (`identifier` + `secrets`, optional `refresh`). HSM keys only; uses row cache or live `getKeyAttestation`
+- `POST /attestation` - Key attestation (`identifier` + `secrets`, optional `refresh`). HSM: row cache or live `getKeyAttestation`. Software: same evidence shape, signed by a P-256 key derived from the mounted signing secret (`EECC-SW-1`, not a Marvell chain)
 - **Note**: All POST endpoints automatically support encrypted requests (decryption handled in AppService layer for enhanced security)
 - `GET /health` - General health check
 - `GET /health/liveness` - Kubernetes liveness probe

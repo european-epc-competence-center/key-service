@@ -14,6 +14,7 @@ AppModule
 ├── FailedAttemptsCacheService (security)
 ├── JwtSigningService (JWT-VC signing)
 ├── DataIntegritySigningService (DI proofs - Ed25519 & ES256)
+├── SoftwareKeyAttestationService (software `POST /attestation`; see azure-managed-hsm.md)
 ├── AzureManagedHsmModule (optional; see azure-managed-hsm.md)
 │   └── AzureManagedHsmService — create / sign-digest / attestation
 └── DocumentLoaderService (JSON-LD) → JsonLdContextCache (filesystem)

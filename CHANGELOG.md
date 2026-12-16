@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `POST /attestation` hands out Azure Managed HSM key attestation for an authorized key (`identifier` + `secrets`, optional `refresh`). Returns cached evidence when present; otherwise fetches via `KeyClient.getKeyAttestation`, stores it on the key row, and returns JSON-safe attestation blobs. Software-backed keys are rejected
+- `POST /attestation` hands out key attestation for an authorized key (`identifier` + `secrets`, optional `refresh`). Azure Managed HSM keys return cached evidence or a live `KeyClient.getKeyAttestation` result. Software keys get the same evidence shape, signed by a P-256 key derived with HKDF from the mounted signing secret (`SIGNING_KEY_PATH`). The certificate is self-signed and versioned `EECC-SW-1`; it is not a Marvell or Microsoft HSM chain
 - Optional Azure Key Vault Managed HSM Nest module (`apps/app/src/azure-managed-hsm/`), disabled by default. Configure with `AZURE_MANAGED_HSM_ENABLED`, `AZURE_MANAGED_HSM_URL` (`*.managedhsm.azure.net`), and `AZURE_MANAGED_HSM_KEY_PREFIX`. Helm: `keyService.azureManagedHsm`. Dependencies: `@azure/identity`, `@azure/keyvault-keys`. Service covers create (`EC-HSM` P-256 / `RSA-HSM` 4096), digest sign (`ES256`/`PS256`), soft-delete, and `getKeyAttestation`. Mappers and Nest DI override tokens keep the Azure client testable without a test-only service API. HSM generate/sign/export refusal wiring comes next
 - Potential JOSE algorithm roadmap in `docs/jose-algorithm-roadmap.md`. Records how `draft-jones-jose-update-alg-recommendations-00` would deprecate this service's Ed25519 and ES256 issuance, and a staged move toward ML-DSA-87 (RFC 9964). Issued algorithms are unchanged
 

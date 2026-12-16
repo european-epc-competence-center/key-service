@@ -17,8 +17,12 @@ import {
   KeyAttestationResponse,
   KeyResponse,
 } from "../types/request.types";
-import { KeyStorageService } from "./key-storage.service";
+import {
+  AuthorizedKeyMaterial,
+  KeyStorageService,
+} from "./key-storage.service";
 import { KeyExportService, KEY_EXPORT_VERSION } from "./key-export.service";
+import { SoftwareKeyAttestationService } from "./software-key-attestation";
 import { KeyType } from "../types";
 import { KeyBackendId } from "../types/key-backend.enum";
 import {
@@ -36,6 +40,7 @@ export class KeyService {
   constructor(
     private readonly keyStorageService: KeyStorageService,
     private readonly keyExportService: KeyExportService,
+    private readonly softwareKeyAttestation: SoftwareKeyAttestationService,
     @Optional()
     private readonly azureManagedHsmService?: AzureManagedHsmService
   ) {}
@@ -229,8 +234,9 @@ export class KeyService {
   }
 
   /**
-   * Hand out Managed HSM key attestation for an authorized caller.
-   * Uses the cached row when present unless `refresh` is true.
+   * Hand out key attestation for an authorized caller.
+   * Software keys are signed locally. Azure Managed HSM keys use the cached
+   * row unless `refresh` is true, then `getKeyAttestation` on the HSM.
    */
   async getKeyAttestation(
     identifier: string,
@@ -238,14 +244,19 @@ export class KeyService {
     refresh = false
   ): Promise<KeyAttestationResponse> {
     this.assertSecrets(secrets);
-    const { row } = await this.keyStorageService.authorizeKeyAccess(
+    const authorized = await this.keyStorageService.authorizeKeyAccess(
       identifier,
       secrets
     );
+    const { row } = authorized;
+
+    if (row.backend === KeyBackendId.SOFTWARE) {
+      return this.issueSoftwareKeyAttestation(identifier, authorized, refresh);
+    }
 
     if (row.backend !== KeyBackendId.AZURE_MANAGED_HSM) {
       throw new UnsupportedException(
-        "Key attestation is only available for Azure Managed HSM-backed keys"
+        `Key attestation is not available for backend ${row.backend}`
       );
     }
 
@@ -256,25 +267,20 @@ export class KeyService {
     }
 
     if (!refresh && row.attestation) {
-      return {
-        backend: KeyBackendId.AZURE_MANAGED_HSM,
+      return this.attestationFromCache(
+        KeyBackendId.AZURE_MANAGED_HSM,
         identifier,
-        azureKeyId: row.azureKeyId,
-        azureKeyName: row.azureKeyName,
-        attestation: parseStoredAttestation(row.attestation),
-        attestationFetchedAt: row.attestationFetchedAt?.toISOString() ?? null,
-        refreshed: false,
-      };
+        row
+      );
     }
 
     const azure = this.requireAzureManagedHsm();
     const version = versionFromAzureKeyId(row.azureKeyId);
     const evidence = await azure.getKeyAttestation(row.azureKeyName, version);
     const fetchedAt = new Date();
-    const serialized = JSON.stringify(evidence);
     await this.keyStorageService.updateAttestation(
       identifier,
-      serialized,
+      JSON.stringify(evidence),
       fetchedAt
     );
 
@@ -286,6 +292,73 @@ export class KeyService {
       attestation: evidence,
       attestationFetchedAt: fetchedAt.toISOString(),
       refreshed: true,
+    };
+  }
+
+  private async issueSoftwareKeyAttestation(
+    identifier: string,
+    authorized: AuthorizedKeyMaterial,
+    refresh: boolean
+  ): Promise<KeyAttestationResponse> {
+    const { row, publicKey } = authorized;
+    if (!refresh && row.attestation) {
+      return this.attestationFromCache(
+        KeyBackendId.SOFTWARE,
+        identifier,
+        row
+      );
+    }
+    if (typeof publicKey !== "string" || publicKey.length === 0) {
+      throw new KeyException(
+        `Software key for identifier ${identifier} has no public key`
+      );
+    }
+    const issuedAt = new Date();
+    const evidence = await this.softwareKeyAttestation.attest({
+      kid: identifier,
+      signatureType: row.signatureType,
+      publicKeyMultibase: publicKey,
+      created: row.createdAt,
+      version: row.id,
+      issuedAt,
+    });
+    await this.keyStorageService.updateAttestation(
+      identifier,
+      JSON.stringify(evidence),
+      issuedAt
+    );
+    return {
+      backend: KeyBackendId.SOFTWARE,
+      identifier,
+      azureKeyId: null,
+      azureKeyName: null,
+      attestation: evidence,
+      attestationFetchedAt: issuedAt.toISOString(),
+      refreshed: true,
+    };
+  }
+
+  private attestationFromCache(
+    backend: KeyBackendId,
+    identifier: string,
+    row: {
+      azureKeyId: string | null;
+      azureKeyName: string | null;
+      attestation: string | null;
+      attestationFetchedAt: Date | null;
+    }
+  ): KeyAttestationResponse {
+    if (!row.attestation) {
+      throw new KeyException("Stored key attestation is missing");
+    }
+    return {
+      backend,
+      identifier,
+      azureKeyId: row.azureKeyId,
+      azureKeyName: row.azureKeyName,
+      attestation: parseStoredAttestation(row.attestation),
+      attestationFetchedAt: row.attestationFetchedAt?.toISOString() ?? null,
+      refreshed: false,
     };
   }
 

@@ -9,6 +9,10 @@ import { ConfigurationException } from "../types/custom-exceptions";
 /** Idle time after which an unused PBKDF2 output is dropped. A hit resets this. */
 const DERIVATION_CACHE_TTL_SECONDS = 10;
 const DERIVATION_CACHE_MAX_KEYS = 1000;
+const MOUNTED_SECRET_HKDF_SALT = Buffer.from(
+  "key-service mounted secret",
+  "utf8"
+);
 
 function positiveInt(value: string | undefined, fallback: number): number {
   const parsed = parseInt(value ?? "", 10);
@@ -191,5 +195,26 @@ export class SecretService implements OnModuleDestroy {
     const salt = Buffer.from(this.secret, "utf8");
     const derivedKey = this.deriveKey(data, salt, 32);
     return derivedKey.toString("hex");
+  }
+
+  /**
+   * HKDF-SHA256 of the mounted signing secret alone.
+   * Caller secrets are not mixed in. `info` separates this from storage keys.
+   */
+  deriveMountedSecret(info: string, length = 32): Buffer {
+    if (!info) {
+      throw new ConfigurationException(
+        "Mounted-secret derivation info is required"
+      );
+    }
+    return Buffer.from(
+      crypto.hkdfSync(
+        "sha256",
+        Buffer.from(this.secret, "utf8"),
+        MOUNTED_SECRET_HKDF_SALT,
+        Buffer.from(info, "utf8"),
+        length
+      )
+    );
   }
 }

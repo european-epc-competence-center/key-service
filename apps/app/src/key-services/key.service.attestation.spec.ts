@@ -19,9 +19,15 @@ describe("KeyService.getKeyAttestation", () => {
     row?: Record<string, unknown>;
     azureEnabled?: boolean;
     getKeyAttestation?: jest.Mock;
+    attest?: jest.Mock;
+    publicKey?: string;
+    privateKey?: string;
   }) {
     const row = {
       backend: KeyBackendId.AZURE_MANAGED_HSM,
+      id: "row-1",
+      signatureType: "Ed25519",
+      createdAt: new Date("2026-02-01T00:00:00.000Z"),
       azureKeyId: "https://myhsm.managedhsm.azure.net/keys/k1/v1",
       azureKeyName: "k1",
       attestation: null,
@@ -29,37 +35,51 @@ describe("KeyService.getKeyAttestation", () => {
       ...overrides.row,
     };
     const keyStorageService = {
-      authorizeKeyAccess: jest.fn().mockResolvedValue({ row, publicKey: "zPub" }),
+      authorizeKeyAccess: jest.fn().mockResolvedValue({
+        row,
+        publicKey: overrides.publicKey ?? "zPub",
+        privateKey: overrides.privateKey,
+      }),
       updateAttestation: jest.fn().mockResolvedValue(row),
     };
     const azureManagedHsmService = {
       isEnabled: jest.fn().mockReturnValue(overrides.azureEnabled !== false),
       getKeyAttestation:
-        overrides.getKeyAttestation ??
-        jest.fn().mockResolvedValue(evidence),
+        overrides.getKeyAttestation ?? jest.fn().mockResolvedValue(evidence),
+    };
+    const softwareKeyAttestation = {
+      attest: overrides.attest ?? jest.fn().mockResolvedValue(evidence),
     };
     const service = new KeyService(
       keyStorageService as any,
       {} as any,
+      softwareKeyAttestation as any,
       azureManagedHsmService as any
     );
-    return { service, keyStorageService, azureManagedHsmService };
+    return {
+      service,
+      keyStorageService,
+      azureManagedHsmService,
+      softwareKeyAttestation,
+    };
   }
 
   it("returns cached attestation without calling Azure when refresh is false", async () => {
     const fetchedAt = new Date("2026-03-01T00:00:00.000Z");
-    const { service, azureManagedHsmService } = createService({
-      row: {
-        attestation: JSON.stringify(evidence),
-        attestationFetchedAt: fetchedAt,
-      },
-    });
+    const { service, azureManagedHsmService, softwareKeyAttestation } =
+      createService({
+        row: {
+          attestation: JSON.stringify(evidence),
+          attestationFetchedAt: fetchedAt,
+        },
+      });
 
     const result = await service.getKeyAttestation(identifier, secrets, false);
     expect(result.refreshed).toBe(false);
     expect(result.attestation).toEqual(evidence);
     expect(result.attestationFetchedAt).toBe(fetchedAt.toISOString());
     expect(azureManagedHsmService.getKeyAttestation).not.toHaveBeenCalled();
+    expect(softwareKeyAttestation.attest).not.toHaveBeenCalled();
   });
 
   it("fetches from Azure, caches, and marks refreshed", async () => {
@@ -83,19 +103,74 @@ describe("KeyService.getKeyAttestation", () => {
     expect(result.attestationFetchedAt).toEqual(expect.any(String));
   });
 
-  it("rejects software-backed keys", async () => {
-    const { service } = createService({
-      row: { backend: KeyBackendId.SOFTWARE, azureKeyName: null },
+  it("issues a software attestation without calling Azure", async () => {
+    const attest = jest.fn().mockResolvedValue(evidence);
+    const { service, keyStorageService, azureManagedHsmService } =
+      createService({
+        attest,
+        publicKey: "zPub",
+        privateKey: "zSecret",
+        row: {
+          backend: KeyBackendId.SOFTWARE,
+          azureKeyName: null,
+          azureKeyId: null,
+        },
+      });
+
+    const result = await service.getKeyAttestation(identifier, secrets);
+    expect(azureManagedHsmService.getKeyAttestation).not.toHaveBeenCalled();
+    expect(attest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kid: identifier,
+        signatureType: "Ed25519",
+        publicKeyMultibase: "zPub",
+        version: "row-1",
+      })
+    );
+    expect(JSON.stringify(attest.mock.calls[0][0])).not.toContain("zSecret");
+    expect(keyStorageService.updateAttestation).toHaveBeenCalled();
+    expect(result).toMatchObject({
+      backend: KeyBackendId.SOFTWARE,
+      identifier,
+      azureKeyId: null,
+      azureKeyName: null,
+      attestation: evidence,
+      refreshed: true,
     });
-    await expect(
-      service.getKeyAttestation(identifier, secrets)
-    ).rejects.toThrow(UnsupportedException);
   });
 
-  it("requires Azure Managed HSM to be enabled when refreshing", async () => {
+  it("returns a cached software attestation without signing again", async () => {
+    const fetchedAt = new Date("2026-03-01T00:00:00.000Z");
+    const { service, softwareKeyAttestation } = createService({
+      row: {
+        backend: KeyBackendId.SOFTWARE,
+        azureKeyName: null,
+        azureKeyId: null,
+        attestation: JSON.stringify(evidence),
+        attestationFetchedAt: fetchedAt,
+      },
+    });
+
+    const result = await service.getKeyAttestation(identifier, secrets, false);
+    expect(softwareKeyAttestation.attest).not.toHaveBeenCalled();
+    expect(result.backend).toBe(KeyBackendId.SOFTWARE);
+    expect(result.refreshed).toBe(false);
+    expect(result.attestation).toEqual(evidence);
+  });
+
+  it("requires Azure Managed HSM to be enabled when refreshing an HSM key", async () => {
     const { service } = createService({ azureEnabled: false });
     await expect(
       service.getKeyAttestation(identifier, secrets, true)
     ).rejects.toThrow(ConfigurationException);
+  });
+
+  it("rejects an unknown backend", async () => {
+    const { service } = createService({
+      row: { backend: "other", azureKeyName: null },
+    });
+    await expect(
+      service.getKeyAttestation(identifier, secrets)
+    ).rejects.toThrow(UnsupportedException);
   });
 });

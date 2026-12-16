@@ -51,12 +51,19 @@ Test doubles via Nest tokens: `AZURE_MANAGED_HSM_CREDENTIAL`, `AZURE_MANAGED_HSM
 
 `POST /attestation` — body `AttestationRequestDto` (`identifier`, `secrets`, optional `refresh`).
 
-1. `authorizeKeyAccess` (HSM: decrypt `authProof`)
-2. Reject non-`azure-managed-hsm` rows
-3. If cached `attestation` and not `refresh` → return cache (`refreshed: false`)
-4. Else `AzureManagedHsmService.getKeyAttestation(azureKeyName, version)` → persist → return (`refreshed: true`)
+Both backends return `AzureManagedHsmAttestationEvidence` (`key` + `attributes.attestation` with `certificatePemFile`, `privateKeyAttestation`, `publicKeyAttestation`).
+
+**Azure Managed HSM**
+
+1. `authorizeKeyAccess` (decrypt `authProof`)
+2. If cached `attestation` and not `refresh` → return cache (`refreshed: false`)
+3. Else `AzureManagedHsmService.getKeyAttestation(azureKeyName, version)` → persist → return (`refreshed: true`)
 
 Requires HSM module enabled for live fetch. Generate/custody wiring that creates HSM rows is still next.
+
+**Software**
+
+Same response shape. `SoftwareKeyAttestationService` derives a P-256 signing key with HKDF from the mounted signing secret only (`SecretService.deriveMountedSecret`, info `software-key-attestation-signing-key-v1`). Blobs are canonical JSON plus a 64-byte P-1363 signature. The nonce is RFC 6979, so the same secret and statement always yield the same certificate and blobs. `attributes.attestation.version` is `EECC-SW-1`. The certificate subject is `key-service software attestation` (self-signed). It does not chain to Marvell or Microsoft. Statements set `exportable: true` and `backend: software`. Code: `software-key-attestation.ts`, `software-attestation-certificate.ts`, `software-attestation-sign.ts`.
 
 ## Integration status
 

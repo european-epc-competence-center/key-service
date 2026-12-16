@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { DataIntegritySigningService } from "./data-integrity-signing.service";
 import { KeyService } from "../key-services/key.service";
+import { SoftwareKeyAttestationService } from "../key-services/software-key-attestation";
 import { KeyExportService } from "../key-services/key-export.service";
 import { KeyStorageService } from "../key-services/key-storage.service";
 import { SecretService } from "../key-services/secret.service";
@@ -454,6 +455,7 @@ describe("DataIntegritySigningService", () => {
       providers: [
         DataIntegritySigningService,
         KeyService,
+        SoftwareKeyAttestationService,
         KeyExportService,
         KeyStorageService,
         SecretService,

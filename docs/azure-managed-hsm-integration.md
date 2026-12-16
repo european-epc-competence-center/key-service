@@ -367,7 +367,7 @@ Store both `azureKeyName` and full `azureKeyId` (versioned). Signing must use th
 ### PR4 — Attestation hook
 
 1. Fetch attestation after create; store JSON or blob reference.
-2. **Done:** `POST /attestation` with `identifier` + `secrets` (+ optional `refresh`) hands out cached or live Managed HSM attestation (provider SKA minting still later / company-wallet plan).
+2. **Done:** `POST /attestation` with `identifier` + `secrets` (+ optional `refresh`) hands out cached or live Managed HSM attestation, and the same evidence shape for software keys (signed locally from the mounted signing secret; version `EECC-SW-1`). Provider SKA minting is still later / company-wallet plan.
 
 ---
 

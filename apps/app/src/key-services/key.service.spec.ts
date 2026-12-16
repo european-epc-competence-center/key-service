@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { KeyService } from "./key.service";
+import { SoftwareKeyAttestationService } from "./software-key-attestation";
 import { KeyExportService } from "./key-export.service";
 import { KeyStorageService } from "./key-storage.service";
 import { SecretService } from "./secret.service";
@@ -77,6 +78,7 @@ describe("KeyService", () => {
       ],
       providers: [
         KeyService,
+        SoftwareKeyAttestationService,
         KeyExportService,
         KeyStorageService,
         SecretService,

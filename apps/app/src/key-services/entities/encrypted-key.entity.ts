@@ -59,7 +59,7 @@ export class EncryptedKey {
   @Column({ type: "text", nullable: true })
   authProof!: string | null;
 
-  /** Cached Managed HSM key attestation JSON (evidence for provider SKA). */
+  /** Cached key attestation JSON (Azure HSM evidence or software attestation). */
   @Column({ type: "text", nullable: true })
   attestation!: string | null;
 

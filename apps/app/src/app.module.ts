@@ -5,6 +5,7 @@ import { AppService } from "./app.service";
 import { JwtSigningService } from "./signing-services/jwt-signing.service";
 import { DataIntegritySigningService } from "./signing-services/data-integrity-signing.service";
 import { KeyService } from "./key-services/key.service";
+import { SoftwareKeyAttestationService } from "./key-services/software-key-attestation";
 import { KeyExportService } from "./key-services/key-export.service";
 import { SecretService } from "./key-services/secret.service";
 import { KeyStorageService } from "./key-services/key-storage.service";
@@ -30,6 +31,7 @@ import { AzureManagedHsmModule } from "./azure-managed-hsm";
     JwtSigningService,
     DataIntegritySigningService,
     KeyService,
+    SoftwareKeyAttestationService,
     KeyExportService,
     SecretService,
     KeyStorageService,

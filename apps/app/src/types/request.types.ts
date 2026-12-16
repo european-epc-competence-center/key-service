@@ -63,16 +63,17 @@ export interface KeyResponse {
 }
 
 /**
- * `POST /attestation` response — Managed HSM key attestation evidence for
- * provider SKA / custody proofs. Software-backed keys are rejected.
+ * `POST /attestation` response. `attestation` matches Azure Managed HSM key
+ * attestation evidence. Software keys fill that same object locally.
+ * `azureKeyId` and `azureKeyName` are null for software keys.
  */
 export interface KeyAttestationResponse {
-  backend: KeyBackendId.AZURE_MANAGED_HSM;
+  backend: KeyBackendId;
   identifier: string;
   azureKeyId: string | null;
   azureKeyName: string | null;
   attestation: AzureManagedHsmAttestationEvidence;
   attestationFetchedAt: string | null;
-  /** True when Azure was queried on this request (vs cached row). */
+  /** True when evidence was issued or fetched on this request (vs cached row). */
   refreshed: boolean;
 }

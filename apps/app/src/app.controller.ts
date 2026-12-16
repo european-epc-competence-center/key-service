@@ -75,8 +75,9 @@ export class AppController {
   }
 
   /**
-   * Hand out Managed HSM key attestation for an authorized key.
-   * Body: `identifier`, `secrets`, optional `refresh` (re-fetch from Azure).
+   * Hand out key attestation for an authorized key.
+   * Body: `identifier`, `secrets`, optional `refresh`.
+   * Software keys are signed by this service. HSM keys come from Azure.
    */
   @Post("attestation")
   getKeyAttestation(
