@@ -5,13 +5,8 @@ import { KeyType } from "../types/key-format.enum";
 import { UnsupportedException } from "../types/custom-exceptions";
 import { AuthorizedKeyMaterial } from "../key-services/key-storage.service";
 import { KeyException } from "../types/custom-exceptions";
-
-// @ts-ignore
-import * as Ed25519Multikey from "@digitalbazaar/ed25519-multikey";
-// @ts-ignore
-import * as EcdsaMultikey from "@digitalbazaar/ecdsa-multikey";
-// @ts-ignore
-import * as RsaMultikey from "@eecc/rsa-multikey";
+import { controllerFromId } from "../utils/key-id";
+import { softwareMultikeySuite } from "./software-multikey";
 
 export interface SoftwareGeneratedKey {
   publicKeyMultibase: string;
@@ -36,38 +31,19 @@ export class SoftwareKeyService {
     signatureType: SignatureType,
     identifier: string
   ): Promise<SoftwareGeneratedKey> {
-    if (signatureType === SignatureType.ED25519_2020) {
-      const keyPair = await Ed25519Multikey.generate({
-        controller: identifier.split("#")[0],
-        id: identifier,
-      });
-      return {
-        publicKeyMultibase: keyPair.publicKeyMultibase,
-        privateKeyMultibase: keyPair.secretKeyMultibase,
-      };
+    if (!this.supports(signatureType)) {
+      throw new UnsupportedException(`Unsupported key type: ${signatureType}`);
     }
-    if (signatureType === SignatureType.ES256) {
-      const keyPair = await EcdsaMultikey.generate({
-        curve: "P-256",
-        controller: identifier.split("#")[0],
-        id: identifier,
-      });
-      return {
-        publicKeyMultibase: keyPair.publicKeyMultibase,
-        privateKeyMultibase: keyPair.secretKeyMultibase,
-      };
-    }
-    if (signatureType === SignatureType.PS256) {
-      const keyPair = (await RsaMultikey.generate({
-        controller: identifier.split("#")[0],
-        id: identifier,
-      })) as { publicKeyMultibase: string; secretKeyMultibase: string };
-      return {
-        publicKeyMultibase: keyPair.publicKeyMultibase,
-        privateKeyMultibase: keyPair.secretKeyMultibase,
-      };
-    }
-    throw new UnsupportedException(`Unsupported key type: ${signatureType}`);
+    const suite = softwareMultikeySuite(signatureType);
+    const keyPair = await suite.generate({
+      controller: controllerFromId(identifier),
+      id: identifier,
+      ...(signatureType === SignatureType.ES256 ? { curve: "P-256" } : {}),
+    });
+    return {
+      publicKeyMultibase: keyPair.publicKeyMultibase,
+      privateKeyMultibase: keyPair.secretKeyMultibase,
+    };
   }
 
   async toKeyPair(
@@ -82,56 +58,29 @@ export class SoftwareKeyService {
     }
     const storedKey = {
       id: publicIdentifier,
-      controller: publicIdentifier.split("#")[0],
+      controller: controllerFromId(publicIdentifier),
       publicKey,
       privateKey,
       keyType: row.keyType as KeyType,
       signatureType: row.signatureType as SignatureType,
     };
-    if (storedKey.signatureType === SignatureType.ED25519_2020) {
-      const ed25519Key = await Ed25519Multikey.from({
-        type: "Multikey",
-        id: storedKey.id,
-        controller: storedKey.controller,
-        publicKeyMultibase: storedKey.publicKey,
-        secretKeyMultibase: storedKey.privateKey,
-      });
-      return {
-        ...storedKey,
-        signer: ed25519Key.signer,
-        verifier: ed25519Key.verifier,
-      };
+    if (!this.supports(storedKey.signatureType)) {
+      throw new UnsupportedException(
+        `Unsupported signature type ${storedKey.signatureType} for key type ${storedKey.keyType}`
+      );
     }
-    if (storedKey.signatureType === SignatureType.ES256) {
-      const ecdsaKey = await EcdsaMultikey.from({
-        type: "Multikey",
-        id: storedKey.id,
-        controller: storedKey.controller,
-        publicKeyMultibase: storedKey.publicKey,
-        secretKeyMultibase: storedKey.privateKey,
-      });
-      return {
-        ...storedKey,
-        signer: ecdsaKey.signer,
-        verifier: ecdsaKey.verifier,
-      };
-    }
-    if (storedKey.signatureType === SignatureType.PS256) {
-      const rsaKey = (await RsaMultikey.from({
-        type: "Multikey",
-        id: storedKey.id,
-        controller: storedKey.controller,
-        publicKeyMultibase: storedKey.publicKey,
-        secretKeyMultibase: storedKey.privateKey,
-      })) as { signer: KeyPair["signer"]; verifier?: KeyPair["verifier"] };
-      return {
-        ...storedKey,
-        signer: rsaKey.signer,
-        verifier: rsaKey.verifier,
-      };
-    }
-    throw new UnsupportedException(
-      `Unsupported signature type ${storedKey.signatureType} for key type ${storedKey.keyType}`
-    );
+    const suite = softwareMultikeySuite(storedKey.signatureType);
+    const unlocked = await suite.from({
+      type: "Multikey",
+      id: storedKey.id,
+      controller: storedKey.controller,
+      publicKeyMultibase: storedKey.publicKey,
+      secretKeyMultibase: storedKey.privateKey,
+    });
+    return {
+      ...storedKey,
+      signer: unlocked.signer,
+      verifier: unlocked.verifier,
+    };
   }
 }

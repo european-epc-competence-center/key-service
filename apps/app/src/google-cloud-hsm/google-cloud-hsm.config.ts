@@ -1,5 +1,7 @@
 import { ConfigurationException } from "../types/custom-exceptions";
+import { parseEnabledFlag, trimConfigValue } from "../config/env";
 import {
+  GOOGLE_CLOUD_HSM_KEY_ID_PATTERN,
   GOOGLE_CLOUD_HSM_KEY_PREFIX_PATTERN,
 } from "./google-cloud-hsm.constants";
 import {
@@ -8,27 +10,10 @@ import {
   GoogleCloudHsmProtectionLevel,
 } from "./google-cloud-hsm.types";
 
-const RESOURCE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,63}$/;
 const LOCATION_PATTERN = /^[a-z0-9-]{1,63}$/;
 const PROJECT_PATTERN = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const SINGLE_TENANT_PATTERN =
   /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/locations\/[a-z0-9-]+\/singleTenantHsmInstances\/[a-zA-Z0-9_-]+$/;
-
-function parseEnabledFlag(value: string | undefined): boolean | undefined {
-  if (value == null || value.trim() === "") {
-    return undefined;
-  }
-  const normalized = value.trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(normalized)) {
-    return true;
-  }
-  if (["0", "false", "no", "off"].includes(normalized)) {
-    return false;
-  }
-  throw new ConfigurationException(
-    `Invalid GOOGLE_CLOUD_HSM_ENABLED "${value}". Use true/false.`
-  );
-}
 
 function parseProtectionLevel(
   value: string | undefined
@@ -46,7 +31,7 @@ function parseProtectionLevel(
 }
 
 function assertResourceId(label: string, value: string): void {
-  if (!RESOURCE_ID_PATTERN.test(value)) {
+  if (!GOOGLE_CLOUD_HSM_KEY_ID_PATTERN.test(value)) {
     throw new ConfigurationException(
       `${label} must be 1–63 characters of letters, digits, '_' or '-'`
     );
@@ -69,34 +54,29 @@ export function loadGoogleCloudHsmConfig(
   options: GoogleCloudHsmModuleOptions = {},
   env: NodeJS.ProcessEnv = process.env
 ): GoogleCloudHsmConfig {
-  const projectId = (
-    options.projectId ??
-    env.GOOGLE_CLOUD_HSM_PROJECT_ID ??
-    ""
-  ).trim();
-  const locationId = (
-    options.locationId ??
-    env.GOOGLE_CLOUD_HSM_LOCATION ??
-    ""
-  ).trim();
-  const keyRingId = (
-    options.keyRingId ??
-    env.GOOGLE_CLOUD_HSM_KEY_RING ??
-    ""
-  ).trim();
-  const keyPrefix = (
-    options.keyPrefix ??
-    env.GOOGLE_CLOUD_HSM_KEY_PREFIX ??
-    ""
-  ).trim();
+  const projectId = trimConfigValue(
+    options.projectId,
+    env.GOOGLE_CLOUD_HSM_PROJECT_ID
+  );
+  const locationId = trimConfigValue(
+    options.locationId,
+    env.GOOGLE_CLOUD_HSM_LOCATION
+  );
+  const keyRingId = trimConfigValue(
+    options.keyRingId,
+    env.GOOGLE_CLOUD_HSM_KEY_RING
+  );
+  const keyPrefix = trimConfigValue(
+    options.keyPrefix,
+    env.GOOGLE_CLOUD_HSM_KEY_PREFIX
+  );
   const protectionLevel =
     options.protectionLevel ??
     parseProtectionLevel(env.GOOGLE_CLOUD_HSM_PROTECTION_LEVEL);
-  const singleTenantHsmInstance = (
-    options.singleTenantHsmInstance ??
-    env.GOOGLE_CLOUD_HSM_SINGLE_TENANT_INSTANCE ??
-    ""
-  ).trim();
+  const singleTenantHsmInstance = trimConfigValue(
+    options.singleTenantHsmInstance,
+    env.GOOGLE_CLOUD_HSM_SINGLE_TENANT_INSTANCE
+  );
 
   if (keyPrefix && !GOOGLE_CLOUD_HSM_KEY_PREFIX_PATTERN.test(keyPrefix)) {
     throw new ConfigurationException(
@@ -104,7 +84,11 @@ export function loadGoogleCloudHsmConfig(
     );
   }
 
-  const envEnabled = parseEnabledFlag(env.GOOGLE_CLOUD_HSM_ENABLED);
+  const envEnabled = parseEnabledFlag(
+    env.GOOGLE_CLOUD_HSM_ENABLED,
+    "GOOGLE_CLOUD_HSM_ENABLED",
+    undefined
+  );
   const locatorComplete =
     projectId.length > 0 && locationId.length > 0 && keyRingId.length > 0;
   let enabled: boolean;
@@ -135,6 +119,14 @@ export function loadGoogleCloudHsmConfig(
       throw new ConfigurationException(
         `GOOGLE_CLOUD_HSM_PROJECT_ID is not a valid Google Cloud project id: ${projectId}`
       );
+    }
+    if (locationId && !LOCATION_PATTERN.test(locationId)) {
+      throw new ConfigurationException(
+        `GOOGLE_CLOUD_HSM_LOCATION is not a valid Cloud KMS location: ${locationId}`
+      );
+    }
+    if (keyRingId) {
+      assertResourceId("GOOGLE_CLOUD_HSM_KEY_RING", keyRingId);
     }
   }
 

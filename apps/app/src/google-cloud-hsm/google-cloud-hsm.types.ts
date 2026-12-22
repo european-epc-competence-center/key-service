@@ -1,8 +1,11 @@
+import type { HsmSignAlgorithm } from "../key-backends/hsm-crypto";
+import type { HsmPublicJwk } from "../key-services/hsm-public-key";
+
 /**
  * Algorithms this service uses against Google Cloud HSM.
  * Cloud HSM has no Ed25519; ES256 (P-256) and PS256 (RSA-PSS 4096) only.
  */
-export type GoogleCloudHsmSignAlgorithm = "ES256" | "PS256";
+export type GoogleCloudHsmSignAlgorithm = HsmSignAlgorithm;
 
 export type GoogleCloudHsmProtectionLevel = "HSM" | "HSM_SINGLE_TENANT";
 
@@ -22,14 +25,7 @@ export interface GoogleCloudHsmConfig {
   singleTenantHsmInstance: string;
 }
 
-export interface GoogleCloudHsmPublicJwk {
-  kty: "EC" | "RSA";
-  crv?: string;
-  x?: string;
-  y?: string;
-  n?: string;
-  e?: string;
-}
+export type GoogleCloudHsmPublicJwk = HsmPublicJwk;
 
 export interface GoogleCloudHsmCreatedKey {
   /** Full version resource name used for sign / public key / destroy. */

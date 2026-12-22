@@ -309,6 +309,12 @@ describe("SecretService", () => {
       expect(service.decrypt(encrypted2, secrets1)).toBe(testData);
     });
 
+    it("does not reorder the caller secrets array", () => {
+      const secrets = ["secret-b", "secret-a"];
+      service.encrypt("test-data", secrets);
+      expect(secrets).toEqual(["secret-b", "secret-a"]);
+    });
+
     it("should handle unicode data", () => {
       const testData = "Hello 世界 🌍 café naïve résumé";
 

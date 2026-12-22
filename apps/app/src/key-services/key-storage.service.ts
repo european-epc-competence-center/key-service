@@ -245,6 +245,11 @@ export class KeyStorageService {
 
   async deleteKey(identifier: string, secrets: string[]): Promise<void> {
     await this.authorizeKeyAccess(identifier, secrets);
+    await this.removeStoredKey(identifier);
+  }
+
+  /** Delete a row after the caller has already authorized access. */
+  async removeStoredKey(identifier: string): Promise<void> {
     const hashedIdentifier = this.secretService.hash(identifier);
     await this.encryptedKeyRepository.delete({ identifier: hashedIdentifier });
   }

@@ -1,6 +1,6 @@
 # Google Cloud HSM module
 
-Dedicated NestJS module: `apps/app/src/google-cloud-hsm/`. Optional device-custody backend. Default **disabled**. `GoogleCloudHsmBackend` implements the shared `KeyBackend` contract (`apps/app/src/key-backends/`).
+Dedicated NestJS module: `apps/app/src/google-cloud-hsm/`. Optional device-custody backend. Default **disabled**. `GoogleCloudHsmBackend` extends shared `HsmKeyBackend` and implements the `KeyBackend` contract (`apps/app/src/key-backends/`).
 
 API: Cloud KMS (`@google-cloud/kms`), not Azure Key Vault. Docs: create key, algorithms, asymmetricSign, getPublicKey, attestation, destroy.
 

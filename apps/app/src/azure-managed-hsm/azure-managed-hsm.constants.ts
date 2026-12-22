@@ -35,11 +35,9 @@ export const AZURE_HSM_KEY_TYPE_RSA = "RSA-HSM";
 /** P-256 curve name used for ES256 Managed HSM keys. */
 export const AZURE_HSM_CURVE_P256 = "P-256";
 
-export const AZURE_HSM_SIGN_VERIFY_OPS = ["sign", "verify"] as const;
+export { HSM_SIGN_VERIFY_OPS as AZURE_HSM_SIGN_VERIFY_OPS } from "../key-backends/hsm-crypto";
 
 export type AzureManagedHsmCryptoFactory = (
   keyId: string,
   credential: TokenCredential
 ) => CryptographyClient;
-
-export type { TokenCredential, KeyClient, CryptographyClient };

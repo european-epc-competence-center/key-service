@@ -23,23 +23,3 @@ export interface GenericApiResponse {
   /** Version of the service - for debugging purposes */
   version: string;
 }
-
-export interface GenericSuccessResponse<T = any> {
-  /** Timestamp of response generation */
-  timestamp: string;
-
-  /** Same code as returned in the HTTP response */
-  status: string;
-
-  /** Same code as returned in the HTTP response */
-  statusCode: number;
-
-  /** The actual response data */
-  data: T;
-
-  /** Name of the service that returned the response */
-  artifact: string;
-
-  /** Version of the service - for debugging purposes */
-  version: string;
-}

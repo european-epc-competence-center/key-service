@@ -1,6 +1,5 @@
 import { Injectable } from "@nestjs/common";
 import * as crypto from "crypto";
-import { SignatureType } from "../types/key-types.enum";
 import {
   ConfigurationException,
   KeyException,
@@ -17,13 +16,7 @@ import {
   p1363ToDer,
   signDeterministicP256,
 } from "./software-attestation-sign";
-
-// @ts-ignore
-import * as Ed25519Multikey from "@digitalbazaar/ed25519-multikey";
-// @ts-ignore
-import * as EcdsaMultikey from "@digitalbazaar/ecdsa-multikey";
-// @ts-ignore
-import * as RsaMultikey from "@eecc/rsa-multikey";
+import { softwareMultikeySuite } from "./software-multikey";
 
 /**
  * Software-mode key attestation uses the same evidence object Azure Managed
@@ -194,35 +187,22 @@ export function verifySoftwareAttestationBlob(
   return parseStatement(payload);
 }
 
-interface MultikeySuite {
-  from(multikey: object): Promise<object>;
-  toJwk(options: {
-    keyPair: object;
-    secretKey: boolean;
-  }): Promise<Record<string, unknown>>;
-}
-
-function suiteFor(signatureType: string): MultikeySuite {
-  switch (signatureType) {
-    case SignatureType.ED25519_2020:
-      return Ed25519Multikey as MultikeySuite;
-    case SignatureType.ES256:
-      return EcdsaMultikey as MultikeySuite;
-    case SignatureType.PS256:
-      return RsaMultikey as MultikeySuite;
-    default:
-      throw new UnsupportedException(
-        `Unsupported signature type ${signatureType} for software key attestation`
-      );
-  }
-}
-
 async function publicKeyFromMultibase(
   kid: string,
   signatureType: string,
   publicKeyMultibase: string
 ): Promise<AttestationPublicJwk> {
-  const suite = suiteFor(signatureType);
+  let suite;
+  try {
+    suite = softwareMultikeySuite(signatureType);
+  } catch (error) {
+    if (error instanceof UnsupportedException) {
+      throw new UnsupportedException(
+        `Unsupported signature type ${signatureType} for software key attestation`
+      );
+    }
+    throw error;
+  }
   try {
     const keyPair = await suite.from({
       type: "Multikey",

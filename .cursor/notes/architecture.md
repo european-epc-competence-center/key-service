@@ -12,7 +12,7 @@ AppModule
 ├── PayloadEncryptionService (AES-256-GCM payload encryption)
 ├── FailedAttemptsCacheService (security)
 ├── JwtSigningService (JWT-VC signing)
-├── DataIntegritySigningService (DI proofs - Ed25519 & ES256)
+├── DataIntegritySigningService (DI proofs - Ed25519, ES256, PS256)
 ├── KeyBackendsModule
 │   ├── KeyBackendRegistry — `forGenerate()` / `forRow()` / `resolve()`
 │   ├── SoftwareKeysModule (always on)
@@ -23,7 +23,7 @@ AppModule
 │   │   └── AzureManagedHsmBackend → AzureManagedHsmService
 │   └── GoogleCloudHsmModule (optional; see google-cloud-hsm.md)
 │       └── GoogleCloudHsmBackend → GoogleCloudHsmService
-└── DocumentLoaderService (static JSON-LD loader; listed in AppModule providers but not injected) → JsonLdContextCache (filesystem)
+└── DocumentLoaderService (static JSON-LD loader) → JsonLdContextCache (filesystem)
 ```
 
 ### JSON-LD context cache
@@ -36,7 +36,7 @@ AppModule
 
 ### Key backends
 
-`KeyBackend` (`apps/app/src/key-backends/key-backend.ts`) is the shared custody contract: `supports`, `generate`, `toKeyPair`, `deleteRemote`, `fetchAttestation`. Persistence, secret authorization, export/import policy, and attestation cache stay in `KeyService` / `KeyStorageService`. Signing still uses `KeyPair.signer()`. Attestation JSON is `KeyAttestationEvidence`. HSM adapter modules stay registered when disabled; Azure and Google SDK packages load only when an enabled backend constructs a real client (`azure-managed-hsm.sdk.ts`, `google-cloud-hsm.sdk.ts`).
+`KeyBackend` (`apps/app/src/key-backends/key-backend.ts`) is the shared custody contract: `supports`, `generate`, `toKeyPair`, `deleteRemote`, `fetchAttestation`. Azure and Google backends extend `HsmKeyBackend` (`hsm-backend.ts`). Shared HSM helpers: `hsm-crypto.ts` (digest, key-name hash), `utils/base64url.ts`, `utils/memoized-import.ts`, `config/env.ts`. Persistence, secret authorization, export/import policy, and attestation cache stay in `KeyService` / `KeyStorageService`. Signing still uses `KeyPair.signer()`. Attestation JSON is `KeyAttestationEvidence`. HSM adapter modules stay registered when disabled; Azure and Google SDK packages load only when an enabled backend constructs a real client (`azure-managed-hsm.sdk.ts`, `google-cloud-hsm.sdk.ts`).
 
 ### Key Dependencies
 
@@ -96,18 +96,18 @@ AppModule
 - **OpenID4VCI proof JWT** (`signProofOfPossession`, `POST /sign/pop/jwt`): Credential Request `proofs.jwt` (spec §8.2), Appendix F.1 `jwt` proof — JWT body is only `aud` (required), `iat` (required), optional `iss` / `nonce` / `exp`; not a VC; JOSE header `typ` `openid4vci-proof+jwt`, `alg`, `kid`; API requires `domain` → `aud`, optional `challenge` → `nonce`, optional `validUntil` → `exp`; `verifiable` optional and ignored for `jwt`
 - **Data Integrity PoP** (`POST /sign/pop/data-integrity`): OpenID4VCI Appendix F.2 [`di_vp`](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#name-di_vp-proof-type) — `AppService` builds minimal VP shell, then `signPresentation` / `DataIntegritySigningService.signPresentation`; non-empty `domain`; optional `challenge`; request `verifiable` ignored
 - **Proof-of-possession HTTP**: `POST /sign/pop/:type` — body `SignRequestDto` (same as `/sign/vp`); same `SignType` as `POST /sign/vp/:type` (`jwt` → OID4VCI proof JWT; `data-integrity` → same as `POST /sign/vp/data-integrity`; `sd-jwt` → 400)
-- VC/VP compact JWS is built in private `signJwtVerifiable`. `signProofOfPossession` repeats the same encode-and-sign path with a different payload
+- VC/VP compact JWS is built in private `signJwtVerifiable`. `signProofOfPossession` uses the same `loadSigningContext` / `compactSign` helpers with a different payload
 - **Raw signing** (`POST /sign/raw`): `AppService.signRaw` loads the key pair and signs decoded base64 bytes; response is standard base64
 
 ### Data Integrity Signing (`data-integrity-signing.service.ts`)
 - Uses Digital Bazaar libraries
 - Cryptosuites: `eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, `@eecc/rsa-rdfc-2025-cryptosuite`
 - JSON-LD context processing via static `DocumentLoaderService.getDocumentLoader()`
-- Suite selection is duplicated in `signCredential` and `signPresentation`
+- Suite selection is shared in private `createSuite`. Issuer assignment uses `applyCredentialIssuer`
 
 ### Key retrieval on the signing path
 
-Signing uses `KeyService.getKeyPair` → `KeyStorageService.authorizeKeyAccess`. `retrieveKey` is for software export/import. There is no decrypted-key cache. Cost, in order:
+Signing uses `KeyService.getKeyPair` → `KeyStorageService.authorizeKeyAccess`. Export uses the already authorized software material. Delete authorizes once, then `removeStoredKey`. `retrieveKey` remains for import. There is no decrypted-key cache. Cost, in order:
 
 - `SecretService.hash` — PBKDF2 of the identifier (default 100000 iterations) used as the lookup key
 - one indexed `findOne` on `keys`
@@ -127,6 +127,7 @@ Both signing services expose `signCredential()` and `signPresentation()`. JWT al
 - `request.types.ts` - API request/response types
 - `key-types.enum.ts` - Supported key formats
 - `sign-types.enum.ts` - Signature type enumeration
+- Verification methods: `key-services/verification-method.ts`. Software suites: `software-keys/software-multikey.ts`
 
 ## Health Check System
 

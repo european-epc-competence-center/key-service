@@ -28,7 +28,7 @@ Test doubles via Nest tokens: `AZURE_MANAGED_HSM_CREDENTIAL`, `AZURE_MANAGED_HSM
 | `azure-managed-hsm.config.ts` | env/options → config; URL + prefix validation |
 | `azure-managed-hsm.service.ts` | create / sign-digest / delete / attestation |
 | `azure-managed-hsm.sdk.ts` | on-demand `import()` of Azure identity and Key Vault keys |
-| `azure-managed-hsm.backend.ts` | `KeyBackend` adapter over the Azure service |
+| `azure-managed-hsm.backend.ts` | `KeyBackend` adapter over the Azure service; extends shared `HsmKeyBackend` |
 | `azure-managed-hsm.mapper.ts` | JWK + attestation serialization (no SDK side effects) |
 | `azure-managed-hsm.types.ts` / `.constants.ts` | types + DI tokens; HSM key-type string constants |
 

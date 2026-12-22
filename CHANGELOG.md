@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Deduplicated signing, software multikey, and HSM adapter helpers. JWT compact signing, Data Integrity suite selection, Azure/Google backend flow, env flag parsing, SHA-256 digest checks, and base64url encoding now share one implementation. Empty `secrets` return HTTP 400. `SecretService` no longer reorders the caller secrets array. Invalid integer env values fall back instead of becoming `NaN`. Unused types, HSM methods, and vendor barrel files were removed
+
 ### Security
 - Return a generic `Internal server error` for HTTP 5xx responses so driver messages, file paths, and stack traces stay in server logs
 - Enable Helmet security headers, hide `X-Powered-By`, and cap JSON bodies at 256kb

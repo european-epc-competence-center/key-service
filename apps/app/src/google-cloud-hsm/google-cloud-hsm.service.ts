@@ -1,9 +1,13 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { createHash } from "crypto";
 import {
   ConfigurationException,
   KeyException,
 } from "../types/custom-exceptions";
+import {
+  assertSha256Digest,
+  hsmKeyNameHash,
+  sha256Digest,
+} from "../key-backends/hsm-crypto";
 import {
   GOOGLE_CLOUD_HSM_ALGORITHMS,
   GOOGLE_CLOUD_HSM_CONFIG,
@@ -27,7 +31,6 @@ import {
   GoogleCloudHsmSignAlgorithm,
 } from "./google-cloud-hsm.types";
 
-const SHA256_DIGEST_BYTES = 32;
 const VERSION_POLL_ATTEMPTS = 20;
 const VERSION_POLL_MS = 250;
 
@@ -59,16 +62,8 @@ export class GoogleCloudHsmService {
     return this.config.enabled;
   }
 
-  getConfig(): Readonly<GoogleCloudHsmConfig> {
-    return this.config;
-  }
-
   toKeyName(identifier: string): string {
-    const hash = createHash("sha256")
-      .update(identifier)
-      .digest("hex")
-      .slice(0, 32);
-    const name = `${this.config.keyPrefix}${hash}`;
+    const name = hsmKeyNameHash(identifier, this.config.keyPrefix);
     if (!GOOGLE_CLOUD_HSM_KEY_ID_PATTERN.test(name)) {
       throw new KeyException(
         "Google Cloud HSM key name is not a valid cryptoKeyId"
@@ -130,11 +125,7 @@ export class GoogleCloudHsmService {
     digest: Uint8Array | Buffer
   ): Promise<Uint8Array> {
     this.assertEnabled();
-    if (digest.length !== SHA256_DIGEST_BYTES) {
-      throw new KeyException(
-        `Google ${algorithm} expects a ${SHA256_DIGEST_BYTES}-byte SHA-256 digest, got ${digest.length} bytes`
-      );
-    }
+    assertSha256Digest(digest, "Google", algorithm);
     const digestBuf = Buffer.from(digest);
     const [response] = await (await this.requireClient()).asymmetricSign({
       name: keyId,
@@ -161,18 +152,7 @@ export class GoogleCloudHsmService {
     algorithm: GoogleCloudHsmSignAlgorithm,
     message: Uint8Array | Buffer | string
   ): Promise<Uint8Array> {
-    const bytes =
-      typeof message === "string" ? new TextEncoder().encode(message) : message;
-    const digest = createHash("sha256").update(bytes).digest();
-    return this.signDigest(keyId, algorithm, digest);
-  }
-
-  async getPublicKey(
-    name: string,
-    version?: string
-  ): Promise<GoogleCloudHsmCreatedKey> {
-    const keyId = await this.versionName(name, version);
-    return this.loadCreatedKey(name, keyId);
+    return this.signDigest(keyId, algorithm, sha256Digest(message));
   }
 
   /**

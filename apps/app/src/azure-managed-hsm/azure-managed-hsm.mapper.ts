@@ -1,15 +1,16 @@
 import type { KeyVaultKey } from "@azure/keyvault-keys";
 import { KeyException } from "../types/custom-exceptions";
+import { HsmPublicJwk } from "../key-services/hsm-public-key";
+import { bytesToBase64Url } from "../utils/base64url";
 import {
   AzureManagedHsmAttestationEvidence,
-  AzureManagedHsmPublicJwk,
   AzureManagedHsmSignAlgorithm,
 } from "./azure-managed-hsm.types";
 
 /** Azure JsonWebKey coordinates → JOSE/base64url public JWK (no private fields). */
 export function azureKeyToPublicJwk(
   key: KeyVaultKey
-): AzureManagedHsmPublicJwk {
+): HsmPublicJwk {
   if (!key.key) {
     throw new KeyException(
       "Azure key response did not include public key parameters"
@@ -122,21 +123,7 @@ export function inferSignAlgorithm(
   throw new KeyException(`Cannot infer sign algorithm for key type ${kty}`);
 }
 
-export function bytesToBase64Url(
-  value: Uint8Array | Buffer | string | undefined | null
-): string | undefined {
-  if (value == null) {
-    return undefined;
-  }
-  if (typeof value === "string") {
-    return value;
-  }
-  return Buffer.from(value)
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
+export { bytesToBase64Url };
 
 function isEcKeyType(kty: string): boolean {
   return kty === "EC" || kty.startsWith("EC");

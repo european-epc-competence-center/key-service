@@ -5,7 +5,7 @@ import { corsConfig } from "./config/cors.config";
 import { GlobalExceptionFilter } from "./filters/global-exception.filter";
 
 /** JSON bodies larger than this are rejected before parsing completes. */
-export const JSON_BODY_LIMIT = "256kb";
+const JSON_BODY_LIMIT = "256kb";
 
 /**
  * Shared HTTP hardening for bootstrap and e2e tests: security headers,

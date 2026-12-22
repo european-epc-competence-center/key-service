@@ -17,13 +17,6 @@ export class SigningException extends HttpException {
   }
 }
 
-export class ValidationException extends HttpException {
-  constructor(message: string, status: HttpStatus = HttpStatus.BAD_REQUEST) {
-    super(message, status);
-    this.name = "ValidationException";
-  }
-}
-
 export class UnsupportedException extends HttpException {
   constructor(message: string, status: HttpStatus = HttpStatus.BAD_REQUEST) {
     super(message, status);

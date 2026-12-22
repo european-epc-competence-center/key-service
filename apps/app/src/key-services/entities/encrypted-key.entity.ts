@@ -30,14 +30,14 @@ export class EncryptedKey {
   signatureType!: string;
 
   /**
-   * Custody backend. Software rows encrypt a private key; Azure HSM rows store
+   * Custody backend. Software rows encrypt a private key; HSM rows store
    * a public key + authProof only (private material never leaves the HSM).
    */
   @Column({ type: "varchar", length: 50, default: KeyBackendId.SOFTWARE })
   @Index("IDX_keys_backend")
   backend!: KeyBackendId;
 
-  /** Null for Azure Managed HSM keys (no exportable private material). */
+  /** Null for HSM keys (no exportable private material). */
   @Column({ type: "text", nullable: true })
   encryptedPrivateKey!: string | null;
 
@@ -70,7 +70,7 @@ export class EncryptedKey {
   @Column({ type: "text", nullable: true })
   authProof!: string | null;
 
-  /** Cached key attestation JSON (Azure HSM evidence or software attestation). */
+  /** Cached key attestation JSON (HSM evidence or software attestation). */
   @Column({ type: "text", nullable: true })
   attestation!: string | null;
 

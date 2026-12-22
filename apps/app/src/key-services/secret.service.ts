@@ -5,6 +5,7 @@ import * as crypto from "crypto";
 import NodeCache from "node-cache";
 import { logError, logWarn } from "../utils/log/logger";
 import { ConfigurationException } from "../types/custom-exceptions";
+import { parsePositiveInt } from "../config/env";
 
 /** Idle time after which an unused PBKDF2 output is dropped. A hit resets this. */
 const DERIVATION_CACHE_TTL_SECONDS = 10;
@@ -14,11 +15,6 @@ const MOUNTED_SECRET_HKDF_SALT = Buffer.from(
   "utf8"
 );
 
-function positiveInt(value: string | undefined, fallback: number): number {
-  const parsed = parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
 @Injectable()
 export class SecretService implements OnModuleDestroy {
   private readonly secret: string;
@@ -27,7 +23,7 @@ export class SecretService implements OnModuleDestroy {
   private readonly derivationCache: NodeCache;
 
   constructor() {
-    this.derivationCacheMaxKeys = positiveInt(
+    this.derivationCacheMaxKeys = parsePositiveInt(
       process.env.PBKDF2_CACHE_MAX_KEYS,
       DERIVATION_CACHE_MAX_KEYS
     );
@@ -38,7 +34,7 @@ export class SecretService implements OnModuleDestroy {
     });
 
     // Configure iterations from environment variable with default of 100000
-    this.iterations = parseInt(process.env.PBKDF2_ITERATIONS || '100000', 10);
+    this.iterations = parsePositiveInt(process.env.PBKDF2_ITERATIONS, 100000);
 
     if (this.iterations < 100000) {
       logWarn("PBKDF2_ITERATIONS is less than 100000, which is not recommended");
@@ -133,7 +129,7 @@ export class SecretService implements OnModuleDestroy {
   ): Buffer {
     // Combine secrets in a consistent, deterministic way
     const joinedSecrets = externalSecrets
-      ? externalSecrets.sort().join("")
+      ? [...externalSecrets].sort().join("")
       : "";
     const combinedSecret = joinedSecrets + this.secret;
 

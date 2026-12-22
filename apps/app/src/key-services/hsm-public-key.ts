@@ -1,11 +1,8 @@
 import { SignatureType } from "../types/key-types.enum";
 import { KeyType } from "../types/key-format.enum";
-import {
-  ECJsonWebKey,
-  RSAJsonWebKey,
-} from "../types/keypair.types";
 import { VerificationMethod } from "../types/verification-method.types";
 import { UnsupportedException } from "../types/custom-exceptions";
+import { verificationMethodFromMultibase } from "./verification-method";
 
 // @ts-ignore
 import * as EcdsaMultikey from "@digitalbazaar/ecdsa-multikey";
@@ -42,40 +39,19 @@ export async function verificationMethodFromPublicMultibase(
   keyFormat: KeyType,
   publicKeyMultibase: string
 ): Promise<VerificationMethod> {
-  const controller = id.split("#")[0];
-  if (keyFormat === KeyType.MULTIKEY) {
-    return {
-      id,
-      type: keyFormat,
-      controller,
-      publicKeyMultibase,
-    };
+  if (
+    signatureType !== SignatureType.ES256 &&
+    signatureType !== SignatureType.PS256
+  ) {
+    throw new UnsupportedException(
+      `Unsupported HSM signature type ${signatureType}`
+    );
   }
-  const keyPair = await fromPublicMultibase(signatureType, publicKeyMultibase);
-  if (signatureType === SignatureType.ES256) {
-    return {
-      id,
-      type: keyFormat,
-      controller,
-      publicKeyJwk: (await EcdsaMultikey.toJwk({
-        keyPair,
-        secretKey: false,
-      })) as ECJsonWebKey,
-    };
-  }
-  if (signatureType === SignatureType.PS256) {
-    return {
-      id,
-      type: keyFormat,
-      controller,
-      publicKeyJwk: (await RsaMultikey.toJwk({
-        keyPair,
-        secretKey: false,
-      })) as RSAJsonWebKey,
-    };
-  }
-  throw new UnsupportedException(
-    `Unsupported HSM signature type ${signatureType}`
+  return verificationMethodFromMultibase(
+    id,
+    signatureType,
+    keyFormat,
+    publicKeyMultibase
   );
 }
 

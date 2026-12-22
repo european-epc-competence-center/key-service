@@ -2,6 +2,7 @@ import { ConfigurationException } from "../types/custom-exceptions";
 import { KeyBackendId } from "../types/key-backend.enum";
 import { loadAzureManagedHsmConfig } from "../azure-managed-hsm/azure-managed-hsm.config";
 import { loadGoogleCloudHsmConfig } from "../google-cloud-hsm/google-cloud-hsm.config";
+import { parseEnabledFlag } from "./env";
 
 export interface KeyCustodyConfig {
   backend: KeyBackendId;
@@ -37,7 +38,8 @@ export function loadSoftwareKeyAttestationEnabled(
 ): boolean {
   return parseEnabledFlag(
     env.SOFTWARE_KEY_ATTESTATION_ENABLED,
-    "SOFTWARE_KEY_ATTESTATION_ENABLED"
+    "SOFTWARE_KEY_ATTESTATION_ENABLED",
+    false
   );
 }
 
@@ -100,21 +102,4 @@ export function assertExclusiveKeyCustody(
   env: NodeJS.ProcessEnv = process.env
 ): KeyCustodyConfig {
   return loadKeyCustodyConfig(env);
-}
-
-function parseEnabledFlag(
-  value: string | undefined,
-  name: string
-): boolean {
-  if (value == null || value.trim() === "") {
-    return false;
-  }
-  const normalized = value.trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(normalized)) {
-    return true;
-  }
-  if (["0", "false", "no", "off"].includes(normalized)) {
-    return false;
-  }
-  throw new ConfigurationException(`Invalid ${name} "${value}". Use true/false.`);
 }

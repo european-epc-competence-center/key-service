@@ -7,6 +7,7 @@ import { corsConfig } from "./config/cors.config";
 import { buildHttpTlsConfig, describeHttpTlsConfig } from "./config/http-tls.config";
 import { isJsonLdExternalContextFetchEnabled } from "./config/jsonld-context.config";
 import { getAppVersion } from "./utils/version.util";
+import { parsePositiveInt } from "./config/env";
 
 const HEALTH_PATHS = new Set(["/health", "/health/liveness", "/health/readiness"]);
 
@@ -44,8 +45,7 @@ function configureInternalMtlsGate(
 }
 
 function listenPort(): number {
-  const parsed = parseInt(process.env.PORT ?? "3000", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 3000;
+  return parsePositiveInt(process.env.PORT, 3000);
 }
 
 async function bootstrap() {
@@ -80,4 +80,7 @@ async function bootstrap() {
   await app.listen(port);
   console.log(`✅ key-service v${version} is running on port ${port}`);
 }
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

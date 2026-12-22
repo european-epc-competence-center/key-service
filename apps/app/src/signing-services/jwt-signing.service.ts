@@ -1,13 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { KeyService } from "../key-services/key.service";
 import {
-  Issuer,
   VerifiableCredential,
   VerifiablePresentation,
 } from "../types/verifiable-credential.types";
 import * as jose from "jose";
 import { formatSigningError, logSigningError } from "../utils/format-signing-error";
 import { SigningException } from "../types/custom-exceptions";
+import { KeyPair } from "../types/keypair.types";
+import { controllerFromId } from "../utils/key-id";
+import { applyCredentialIssuer } from "./credential-issuer";
 
 /**
  * W3C VC-JOSE-COSE: JOSE `typ` for secured verifiable credentials as JWTs
@@ -38,14 +40,6 @@ export class JwtSigningService {
     secrets: string[],
     publicIdentifier?: string,
   ): Promise<string> {
-    const setIssuer = (keyPairId: string) => {
-      if (!credential.issuer || typeof credential.issuer === "string") {
-        credential.issuer = keyPairId.split("#")[0] as Issuer;
-      } else {
-        credential.issuer.id = keyPairId.split("#")[0] as string;
-      }
-    };
-
     if (
       credential["@context"].includes(
         "https://www.w3.org/2018/credentials/v1",
@@ -64,7 +58,7 @@ export class JwtSigningService {
       VC_JWT_TYP,
       publicIdentifier,
       credential.validUntil,
-      setIssuer,
+      (keyPairId) => applyCredentialIssuer(credential, keyPairId),
     );
   }
 
@@ -107,18 +101,11 @@ export class JwtSigningService {
     publicIdentifier?: string,
   ): Promise<string> {
     try {
-      const keyPair = await this.keyService.getKeyPair(
+      const { keyPair, signer, iat, iss } = await this.loadSigningContext(
         identifier,
         secrets,
         publicIdentifier,
       );
-      const signer = await keyPair.signer();
-      const iat = Math.floor(Date.now() / 1000);
-      const iss = keyPair.id
-        ? keyPair.id.includes("#")
-          ? keyPair.id.split("#")[0]
-          : keyPair.id
-        : undefined;
 
       const exp = validUntil
         ? Math.floor(new Date(validUntil).getTime() / 1000)
@@ -133,24 +120,17 @@ export class JwtSigningService {
         ...(exp !== undefined && { exp }),
       };
 
-      const header: Record<string, unknown> = {
-        typ: OPENID4VCI_PROOF_JWT_TYP,
-        kid: keyPair.id,
-        alg: keyPair.signatureType,
-      };
-
-      const signingInput: string = [
-        jose.base64url.encode(JSON.stringify(header)),
-        jose.base64url.encode(JSON.stringify(jwtPayload)),
-      ].join(".");
-
-      const signature = jose.base64url.encode(
-        await signer.sign({ data: new TextEncoder().encode(signingInput) }),
+      return await this.compactSign(
+        {
+          typ: OPENID4VCI_PROOF_JWT_TYP,
+          kid: keyPair.id,
+          alg: keyPair.signatureType,
+        },
+        jwtPayload,
+        signer,
       );
-      return [signingInput, signature].join(".");
     } catch (error: unknown) {
-      logSigningError(error);
-      throw new SigningException(formatSigningError(error));
+      throw this.signingFailure(error);
     }
   }
 
@@ -173,18 +153,11 @@ export class JwtSigningService {
     aud?: string,
   ): Promise<string> {
     try {
-      const keyPair = await this.keyService.getKeyPair(
+      const { keyPair, signer, iat, iss } = await this.loadSigningContext(
         identifier,
         secrets,
-        publicIdentifier
+        publicIdentifier,
       );
-      const signer = await keyPair.signer();
-      const iat = Math.floor(Date.now() / 1000);
-      const iss = keyPair.id
-        ? keyPair.id.includes("#")
-          ? keyPair.id.split("#")[0]
-          : keyPair.id
-        : undefined;
 
       if (preSignHook && keyPair.id) {
         preSignHook(keyPair.id);
@@ -212,25 +185,63 @@ export class JwtSigningService {
         }),
       });
 
-      const header: Record<string, unknown> = {
-        typ,
-        kid: keyPair.id,
-        alg: keyPair.signatureType,
-        ...(iss !== undefined && iss !== "" && { iss }),
-      };
-
-      const signingInput: string = [
-        jose.base64url.encode(JSON.stringify(header)),
-        jose.base64url.encode(JSON.stringify(jwtPayload)),
-      ].join(".");
-
-      const signature = jose.base64url.encode(
-        await signer.sign({ data: new TextEncoder().encode(signingInput) })
+      return await this.compactSign(
+        {
+          typ,
+          kid: keyPair.id,
+          alg: keyPair.signatureType,
+          ...(iss !== undefined && iss !== "" && { iss }),
+        },
+        jwtPayload,
+        signer,
       );
-      return [signingInput, signature].join(".");
     } catch (error: unknown) {
-      logSigningError(error);
-      throw new SigningException(formatSigningError(error));
+      throw this.signingFailure(error);
     }
+  }
+
+  private async loadSigningContext(
+    identifier: string,
+    secrets: string[],
+    publicIdentifier?: string,
+  ): Promise<{
+    keyPair: KeyPair;
+    signer: { sign: (options: { data: string | Uint8Array }) => Promise<Uint8Array> };
+    iat: number;
+    iss: string | undefined;
+  }> {
+    const keyPair = await this.keyService.getKeyPair(
+      identifier,
+      secrets,
+      publicIdentifier,
+    );
+    const signer = await keyPair.signer();
+    const iss = keyPair.id ? controllerFromId(keyPair.id) : undefined;
+    return {
+      keyPair,
+      signer,
+      iat: Math.floor(Date.now() / 1000),
+      iss,
+    };
+  }
+
+  private async compactSign(
+    header: Record<string, unknown>,
+    payload: Record<string, unknown>,
+    signer: { sign: (options: { data: string | Uint8Array }) => Promise<Uint8Array> },
+  ): Promise<string> {
+    const signingInput = [
+      jose.base64url.encode(JSON.stringify(header)),
+      jose.base64url.encode(JSON.stringify(payload)),
+    ].join(".");
+    const signature = jose.base64url.encode(
+      await signer.sign({ data: new TextEncoder().encode(signingInput) }),
+    );
+    return [signingInput, signature].join(".");
+  }
+
+  private signingFailure(error: unknown): SigningException {
+    logSigningError(error);
+    return new SigningException(formatSigningError(error));
   }
 }

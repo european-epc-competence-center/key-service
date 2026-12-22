@@ -1,36 +1,20 @@
 import { createPublicKey } from "crypto";
 import { KeyException } from "../types/custom-exceptions";
+import { HsmPublicJwk } from "../key-services/hsm-public-key";
+import { utf8OrBytesToBase64Url as bytesToBase64Url } from "../utils/base64url";
 import {
   GoogleCloudHsmAttestationEvidence,
-  GoogleCloudHsmPublicJwk,
   GoogleCloudHsmSignAlgorithm,
 } from "./google-cloud-hsm.types";
 import { GOOGLE_CLOUD_HSM_ALGORITHMS } from "./google-cloud-hsm.constants";
+import { HSM_SIGN_VERIFY_OPS } from "../key-backends/hsm-crypto";
 
 const P1363_SCALAR_BYTES = 32;
 
-export function bytesToBase64Url(
-  value: Uint8Array | Buffer | string | undefined | null
-): string | undefined {
-  if (value == null) {
-    return undefined;
-  }
-  if (typeof value === "string") {
-    return Buffer.from(value, "utf8")
-      .toString("base64")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/g, "");
-  }
-  return Buffer.from(value)
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
+export { bytesToBase64Url };
 
 /** PEM SubjectPublicKeyInfo from Cloud KMS `getPublicKey` → public JWK. */
-export function pemToPublicJwk(pem: string): GoogleCloudHsmPublicJwk {
+export function pemToPublicJwk(pem: string): HsmPublicJwk {
   let jwk: {
     kty?: string;
     crv?: string;
@@ -63,7 +47,7 @@ export function pemToPublicJwk(pem: string): GoogleCloudHsmPublicJwk {
 
 export function inferSignAlgorithm(
   algorithm: string | number | null | undefined,
-  publicJwk: GoogleCloudHsmPublicJwk
+  publicJwk: HsmPublicJwk
 ): GoogleCloudHsmSignAlgorithm {
   const name = String(algorithm ?? "");
   if (
@@ -129,7 +113,7 @@ export function versionFromGoogleKeyId(keyId: string | null): string | undefined
 
 export function serializeGoogleAttestation(input: {
   keyId: string;
-  publicJwk: GoogleCloudHsmPublicJwk;
+  publicJwk: HsmPublicJwk;
   version?: string;
   created?: string | null;
   attestation?: {
@@ -154,7 +138,7 @@ export function serializeGoogleAttestation(input: {
     key: {
       kid: input.keyId,
       kty: input.publicJwk.kty,
-      keyOps: ["sign", "verify"],
+      keyOps: [...HSM_SIGN_VERIFY_OPS],
       crv: input.publicJwk.crv,
       x: input.publicJwk.x,
       y: input.publicJwk.y,

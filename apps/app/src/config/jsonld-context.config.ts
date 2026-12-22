@@ -1,4 +1,4 @@
-import { ConfigurationException } from "../types/custom-exceptions";
+import { parseEnabledFlag } from "./env";
 
 export const JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV =
   "JSONLD_FETCH_EXTERNAL_CONTEXTS";
@@ -12,18 +12,9 @@ export const JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV =
 export function isJsonLdExternalContextFetchEnabled(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  const value = env[JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV];
-  if (value == null || value.trim() === "") {
-    return true;
-  }
-  const normalized = value.trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(normalized)) {
-    return true;
-  }
-  if (["0", "false", "no", "off"].includes(normalized)) {
-    return false;
-  }
-  throw new ConfigurationException(
-    `Invalid ${JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV} "${value}". Use true/false.`
+  return parseEnabledFlag(
+    env[JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV],
+    JSONLD_FETCH_EXTERNAL_CONTEXTS_ENV,
+    true
   );
 }

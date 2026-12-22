@@ -6,23 +6,12 @@
  * Azure backend is enabled and a real client must be constructed.
  */
 
-let identityModule: Promise<typeof import("@azure/identity")> | undefined;
-let keysModule: Promise<typeof import("@azure/keyvault-keys")> | undefined;
+import { memoizedImport } from "../utils/memoized-import";
 
-export function loadAzureIdentity(): Promise<typeof import("@azure/identity")> {
-  identityModule ??= import("@azure/identity").catch((error: unknown) => {
-    identityModule = undefined;
-    throw error;
-  });
-  return identityModule;
-}
+export const loadAzureIdentity = memoizedImport(
+  () => import("@azure/identity")
+);
 
-export function loadAzureKeyVaultKeys(): Promise<
-  typeof import("@azure/keyvault-keys")
-> {
-  keysModule ??= import("@azure/keyvault-keys").catch((error: unknown) => {
-    keysModule = undefined;
-    throw error;
-  });
-  return keysModule;
-}
+export const loadAzureKeyVaultKeys = memoizedImport(
+  () => import("@azure/keyvault-keys")
+);

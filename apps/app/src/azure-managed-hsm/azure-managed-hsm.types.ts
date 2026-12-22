@@ -1,8 +1,11 @@
+import type { HsmSignAlgorithm } from "../key-backends/hsm-crypto";
+import type { HsmPublicJwk } from "../key-services/hsm-public-key";
+
 /**
  * Algorithms this service uses against Azure Managed HSM for device custody.
  * Managed HSM has no Ed25519/OKP; ES256 (P-256) and PS256 (RSA-PSS) only.
  */
-export type AzureManagedHsmSignAlgorithm = "ES256" | "PS256";
+export type AzureManagedHsmSignAlgorithm = HsmSignAlgorithm;
 
 export interface AzureManagedHsmConfig {
   /** When false, the module loads but the service refuses Azure calls. */
@@ -13,14 +16,7 @@ export interface AzureManagedHsmConfig {
   keyPrefix: string;
 }
 
-export interface AzureManagedHsmPublicJwk {
-  kty: "EC" | "RSA";
-  crv?: string;
-  x?: string;
-  y?: string;
-  n?: string;
-  e?: string;
-}
+export type AzureManagedHsmPublicJwk = HsmPublicJwk;
 
 export interface AzureManagedHsmCreatedKey {
   /** Versioned key URI (`https://…/keys/{name}/{version}`). Prefer this for sign. */

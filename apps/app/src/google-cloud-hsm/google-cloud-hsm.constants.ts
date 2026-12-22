@@ -1,5 +1,3 @@
-import { GoogleCloudHsmKmsClient } from "./google-cloud-hsm.types";
-
 export const GOOGLE_CLOUD_HSM_CONFIG = Symbol("GOOGLE_CLOUD_HSM_CONFIG");
 
 /** Optional override (tests). Default: lazy `KeyManagementServiceClient`. */
@@ -17,5 +15,3 @@ export const GOOGLE_CLOUD_HSM_ALGORITHMS = {
   ES256: "EC_SIGN_P256_SHA256",
   PS256: "RSA_SIGN_PSS_4096_SHA256",
 } as const;
-
-export type { GoogleCloudHsmKmsClient };

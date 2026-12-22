@@ -5,6 +5,7 @@ import {
   logDatabaseSslConfig,
 } from "./database-ssl.config";
 import { EncryptedKey } from "../key-services/entities/encrypted-key.entity";
+import { parsePositiveInt } from "./env";
 
 const ssl = buildDatabaseSslConfig();
 logDatabaseSslConfig();
@@ -13,7 +14,7 @@ logDatabaseSslConfig();
 export const baseDbConfig: DataSourceOptions = {
   type: "postgres",
   host: process.env.DB_HOST || "localhost",
-  port: parseInt(process.env.DB_PORT || "5432"),
+  port: parsePositiveInt(process.env.DB_PORT, 5432),
   username: process.env.DB_USERNAME || "postgres",
   password: process.env.DB_PASSWORD || "postgres",
   database: process.env.DB_NAME || "key_service",

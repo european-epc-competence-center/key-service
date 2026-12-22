@@ -1,11 +1,15 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { createHash } from "crypto";
 import type { TokenCredential } from "@azure/identity";
 import type { KeyClient } from "@azure/keyvault-keys";
 import {
   ConfigurationException,
   KeyException,
 } from "../types/custom-exceptions";
+import {
+  assertSha256Digest,
+  hsmKeyNameHash,
+  sha256Digest,
+} from "../key-backends/hsm-crypto";
 import {
   AZURE_HSM_CURVE_P256,
   AZURE_HSM_KEY_TYPE_EC,
@@ -19,7 +23,6 @@ import {
 } from "./azure-managed-hsm.constants";
 import {
   azureKeyToPublicJwk,
-  inferSignAlgorithm,
   serializeKeyAttestation,
 } from "./azure-managed-hsm.mapper";
 import {
@@ -32,8 +35,6 @@ import {
   AzureManagedHsmCreatedKey,
   AzureManagedHsmSignAlgorithm,
 } from "./azure-managed-hsm.types";
-
-const SHA256_DIGEST_BYTES = 32;
 
 /**
  * Dedicated Azure Key Vault Managed HSM client.
@@ -73,20 +74,12 @@ export class AzureManagedHsmService {
     return this.config.enabled;
   }
 
-  getConfig(): Readonly<AzureManagedHsmConfig> {
-    return this.config;
-  }
-
   /**
    * Map a wallet/key-service identifier to a stable Azure key name
    * (alphanumeric + `-` only).
    */
   toKeyName(identifier: string): string {
-    const hash = createHash("sha256")
-      .update(identifier)
-      .digest("hex")
-      .slice(0, 32);
-    return `${this.config.keyPrefix}${hash}`;
+    return hsmKeyNameHash(identifier, this.config.keyPrefix);
   }
 
   /**
@@ -134,11 +127,7 @@ export class AzureManagedHsmService {
     digest: Uint8Array | Buffer
   ): Promise<Uint8Array> {
     this.assertEnabled();
-    if (digest.length !== SHA256_DIGEST_BYTES) {
-      throw new KeyException(
-        `Azure ${algorithm} expects a ${SHA256_DIGEST_BYTES}-byte SHA-256 digest, got ${digest.length} bytes`
-      );
-    }
+    assertSha256Digest(digest, "Azure", algorithm);
     const crypto = await this.requireCryptoClient(keyId);
     const { result } = await crypto.sign(algorithm, digest);
     if (!result) {
@@ -156,28 +145,7 @@ export class AzureManagedHsmService {
     algorithm: AzureManagedHsmSignAlgorithm,
     message: Uint8Array | Buffer | string
   ): Promise<Uint8Array> {
-    const bytes =
-      typeof message === "string" ? new TextEncoder().encode(message) : message;
-    const digest = createHash("sha256").update(bytes).digest();
-    return this.signDigest(keyId, algorithm, digest);
-  }
-
-  async getPublicKey(
-    name: string,
-    version?: string
-  ): Promise<AzureManagedHsmCreatedKey> {
-    const client = await this.requireKeyClient();
-    const key = await client.getKey(name, { version });
-    if (!key.id) {
-      throw new KeyException(`Azure getKey(${name}) returned no key id`);
-    }
-    return {
-      keyId: key.id,
-      name,
-      version: key.properties.version,
-      algorithm: inferSignAlgorithm(key),
-      publicJwk: azureKeyToPublicJwk(key),
-    };
+    return this.signDigest(keyId, algorithm, sha256Digest(message));
   }
 
   /**

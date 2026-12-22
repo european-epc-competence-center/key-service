@@ -1,17 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { SignatureType } from "../types/key-types.enum";
-import {
-  KeyPair,
-  ECJsonWebKey,
-  RSAJsonWebKey,
-} from "../types/keypair.types";
-
-// @ts-ignore
-import * as Ed25519Multikey from "@digitalbazaar/ed25519-multikey";
-// @ts-ignore
-import * as EcdsaMultikey from "@digitalbazaar/ecdsa-multikey";
-// @ts-ignore
-import * as RsaMultikey from "@eecc/rsa-multikey";
+import { KeyPair } from "../types/keypair.types";
 import { VerificationMethod } from "../types/verification-method.types";
 import {
   KeyAttestationResponse,
@@ -27,6 +16,7 @@ import {
 } from "../types/custom-exceptions";
 import { loadKeyCustodyConfig } from "../config/key-backend.config";
 import { verificationMethodFromPublicMultibase } from "./hsm-public-key";
+import { verificationMethodFromMultibase } from "./verification-method";
 import { KeyBackendRegistry } from "../key-backends/key-backend.registry";
 import { KeyAttestationEvidence } from "../key-backends/key-backend.types";
 
@@ -39,28 +29,26 @@ export class KeyService {
   ) {}
 
   async generateKeyPair(
-    keyType: SignatureType,
-    keyFormat: KeyType,
+    signatureType: SignatureType,
+    keyType: KeyType,
     identifier: string,
     secrets: string[]
   ): Promise<VerificationMethod> {
-    if (!secrets || secrets.length === 0) {
-      throw new Error("At least one secret must be provided");
-    }
+    this.assertSecrets(secrets);
     const backend = this.keyBackends.forGenerate();
-    if (!backend.supports(keyType)) {
+    if (!backend.supports(signatureType)) {
       if (
         backend.id !== KeyBackendId.SOFTWARE &&
-        keyType === SignatureType.ED25519_2020
+        signatureType === SignatureType.ED25519_2020
       ) {
         throw new UnsupportedException(
           "HSM backends support ES256 and PS256 only; use the software backend for Ed25519"
         );
       }
-      throw new UnsupportedException(`Unsupported key type: ${keyType}`);
+      throw new UnsupportedException(`Unsupported key type: ${signatureType}`);
     }
 
-    const created = await backend.generate(keyType, identifier);
+    const created = await backend.generate(signatureType, identifier);
     let storedId = identifier;
     if (!storedId.split("#")[1]) {
       storedId = `${identifier}#${created.publicKeyMultibase}`;
@@ -74,25 +62,24 @@ export class KeyService {
       }
       await this.keyStorageService.storeKey(
         storedId,
+        signatureType,
         keyType,
-        keyFormat,
         created.privateKeyMultibase,
         created.publicKeyMultibase,
         secrets
       );
-      return await this.toVerificationMethod(
+      return verificationMethodFromMultibase(
         storedId,
+        signatureType,
         keyType,
-        keyFormat,
-        created.publicKeyMultibase,
-        created.privateKeyMultibase
+        created.publicKeyMultibase
       );
     }
 
     await this.keyStorageService.storeHsmKey({
       identifier: storedId,
-      signatureType: keyType,
-      keyType: keyFormat,
+      signatureType,
+      keyType,
       publicKey: created.publicKeyMultibase,
       secrets,
       backend: backend.id,
@@ -103,8 +90,8 @@ export class KeyService {
     });
     return verificationMethodFromPublicMultibase(
       storedId,
+      signatureType,
       keyType,
-      keyFormat,
       created.publicKeyMultibase
     );
   }
@@ -114,9 +101,7 @@ export class KeyService {
     secrets: string[],
     publicIdentifier: string = identifier
   ): Promise<KeyPair> {
-    if (!secrets || secrets.length === 0) {
-      throw new Error("At least one secret must be provided");
-    }
+    this.assertSecrets(secrets);
     const authorized = await this.keyStorageService.authorizeKeyAccess(
       identifier,
       secrets
@@ -127,12 +112,10 @@ export class KeyService {
   }
 
   /**
-   * Delete a key pair from the key storage service when owernship can be proven
-   * @param identifier 
-   * @param secrets 
-   * @returns 
+   * Delete a key pair from storage when ownership can be proven.
    */
   async deleteKey(identifier: string, secrets: string[]): Promise<void> {
+    this.assertSecrets(secrets);
     const authorized = await this.keyStorageService.authorizeKeyAccess(
       identifier,
       secrets
@@ -140,13 +123,13 @@ export class KeyService {
     await this.keyBackends
       .forRow(authorized.row.backend)
       .deleteRemote(authorized.row, identifier);
-    return await this.keyStorageService.deleteKey(identifier, secrets);
+    await this.keyStorageService.removeStoredKey(identifier);
   }
 
   /**
    * Hand out key attestation for an authorized caller.
-   * Software keys are signed locally. Azure Managed HSM keys use the cached
-   * row unless `refresh` is true, then `getKeyAttestation` on the HSM.
+   * Software keys are signed locally. HSM keys use the cached row unless
+   * `refresh` is true, then the backend fetches live attestation.
    */
   async getKeyAttestation(
     identifier: string,
@@ -188,17 +171,14 @@ export class KeyService {
       issuedAt
     );
 
-    return {
+    return attestationResponse({
       backend: row.backend,
       identifier,
-      azureKeyId: row.azureKeyId,
-      azureKeyName: row.azureKeyName,
-      googleKeyId: row.googleKeyId,
-      googleKeyName: row.googleKeyName,
+      row,
       attestation: evidence,
       attestationFetchedAt: issuedAt.toISOString(),
       refreshed: true,
-    };
+    });
   }
 
   private attestationFromCache(
@@ -216,17 +196,14 @@ export class KeyService {
     if (!row.attestation) {
       throw new KeyException("Stored key attestation is missing");
     }
-    return {
+    return attestationResponse({
       backend,
       identifier,
-      azureKeyId: row.azureKeyId,
-      azureKeyName: row.azureKeyName,
-      googleKeyId: row.googleKeyId ?? null,
-      googleKeyName: row.googleKeyName ?? null,
+      row,
       attestation: parseStoredAttestation(row.attestation),
       attestationFetchedAt: row.attestationFetchedAt?.toISOString() ?? null,
       refreshed: false,
-    };
+    });
   }
 
   /**
@@ -253,10 +230,12 @@ export class KeyService {
         "Key export is disabled while software key attestation is enabled"
       );
     }
-    const storedKey = await this.keyStorageService.retrieveKey(
-      identifier,
-      secrets
-    );
+    const storedKey = {
+      signatureType: authorized.row.signatureType as SignatureType,
+      keyType: authorized.row.keyType as KeyType,
+      publicKey: authorized.publicKey,
+      privateKey: authorized.privateKey,
+    };
     this.assertMultibaseKey(storedKey);
     return await this.keyExportService.encrypt(
       {
@@ -300,12 +279,11 @@ export class KeyService {
     const storedKey = await this.keyStorageService.retrieveKey(id, secrets);
     this.assertMultibaseKey(storedKey);
     return {
-      verificationMethod: await this.toVerificationMethod(
+      verificationMethod: await verificationMethodFromMultibase(
         storedKey.id,
         storedKey.signatureType,
         storedKey.keyType,
-        storedKey.publicKey,
-        storedKey.privateKey
+        storedKey.publicKey
       ),
       signatureType: storedKey.signatureType,
       keyType: storedKey.keyType,
@@ -314,7 +292,7 @@ export class KeyService {
 
   private assertSecrets(secrets: string[]): void {
     if (!secrets || secrets.length === 0) {
-      throw new Error("At least one secret must be provided");
+      throw new KeyException("At least one secret must be provided");
     }
   }
 
@@ -333,75 +311,32 @@ export class KeyService {
     }
   }
 
-  /**
-   * Public verification method for a stored multibase key.
-   * Generate returns this shape. Import wraps it with the stored
-   * `signatureType` and `keyType`. `JsonWebKey` is converted from the
-   * multibase material; `Multikey` copies the public multibase.
-   */
-  private async toVerificationMethod(
-    id: string,
-    signatureType: SignatureType,
-    keyFormat: KeyType,
-    publicKeyMultibase: string,
-    secretKeyMultibase: string
-  ): Promise<VerificationMethod> {
-    const controller = id.split("#")[0];
-    if (keyFormat === KeyType.MULTIKEY) {
-      return {
-        id,
-        type: keyFormat,
-        controller,
-        publicKeyMultibase,
-      };
-    }
-    const multikey = {
-      type: "Multikey",
-      id,
-      controller,
-      publicKeyMultibase,
-      secretKeyMultibase,
-    };
-    if (signatureType === SignatureType.ED25519_2020) {
-      const keyPair = await Ed25519Multikey.from(multikey);
-      return {
-        id,
-        type: keyFormat,
-        controller,
-        publicKeyJwk: (await Ed25519Multikey.toJwk({
-          keyPair,
-          secretKey: false,
-        })) as ECJsonWebKey,
-      };
-    }
-    if (signatureType === SignatureType.ES256) {
-      const keyPair = await EcdsaMultikey.from(multikey);
-      return {
-        id,
-        type: keyFormat,
-        controller,
-        publicKeyJwk: (await EcdsaMultikey.toJwk({
-          keyPair,
-          secretKey: false,
-        })) as ECJsonWebKey,
-      };
-    }
-    if (signatureType === SignatureType.PS256) {
-      const keyPair = (await RsaMultikey.from(multikey)) as any;
-      return {
-        id,
-        type: keyFormat,
-        controller,
-        publicKeyJwk: (await RsaMultikey.toJwk({
-          keyPair,
-          secretKey: false,
-        })) as RSAJsonWebKey,
-      };
-    }
-    throw new UnsupportedException(
-      `Unsupported signature type ${signatureType}`
-    );
-  }
+}
+
+function attestationResponse(input: {
+  backend: KeyBackendId;
+  identifier: string;
+  row: {
+    azureKeyId: string | null;
+    azureKeyName: string | null;
+    googleKeyId?: string | null;
+    googleKeyName?: string | null;
+  };
+  attestation: KeyAttestationEvidence;
+  attestationFetchedAt: string | null;
+  refreshed: boolean;
+}): KeyAttestationResponse {
+  return {
+    backend: input.backend,
+    identifier: input.identifier,
+    azureKeyId: input.row.azureKeyId,
+    azureKeyName: input.row.azureKeyName,
+    googleKeyId: input.row.googleKeyId ?? null,
+    googleKeyName: input.row.googleKeyName ?? null,
+    attestation: input.attestation,
+    attestationFetchedAt: input.attestationFetchedAt,
+    refreshed: input.refreshed,
+  };
 }
 
 function parseStoredAttestation(

@@ -6,14 +6,8 @@
  * Google backend is enabled and a real client must be constructed.
  */
 
-let kmsModule: Promise<typeof import("@google-cloud/kms")> | undefined;
+import { memoizedImport } from "../utils/memoized-import";
 
-export function loadGoogleCloudKms(): Promise<
-  typeof import("@google-cloud/kms")
-> {
-  kmsModule ??= import("@google-cloud/kms").catch((error: unknown) => {
-    kmsModule = undefined;
-    throw error;
-  });
-  return kmsModule;
-}
+export const loadGoogleCloudKms = memoizedImport(
+  () => import("@google-cloud/kms")
+);

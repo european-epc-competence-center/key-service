@@ -1,4 +1,5 @@
 import { ConfigurationException } from "../types/custom-exceptions";
+import { parseEnabledFlag, trimConfigValue } from "../config/env";
 import {
   AZURE_KEY_NAME_PREFIX_PATTERN,
   AZURE_MANAGED_HSM_HOST_SUFFIX,
@@ -7,22 +8,6 @@ import {
   AzureManagedHsmConfig,
   AzureManagedHsmModuleOptions,
 } from "./azure-managed-hsm.types";
-
-function parseEnabledFlag(value: string | undefined): boolean | undefined {
-  if (value == null || value.trim() === "") {
-    return undefined;
-  }
-  const normalized = value.trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(normalized)) {
-    return true;
-  }
-  if (["0", "false", "no", "off"].includes(normalized)) {
-    return false;
-  }
-  throw new ConfigurationException(
-    `Invalid AZURE_MANAGED_HSM_ENABLED "${value}". Use true/false.`
-  );
-}
 
 function assertManagedHsmUrl(url: string): void {
   let parsed: URL;
@@ -68,16 +53,19 @@ export function loadAzureManagedHsmConfig(
   options: AzureManagedHsmModuleOptions = {},
   env: NodeJS.ProcessEnv = process.env
 ): AzureManagedHsmConfig {
-  const url = (options.url ?? env.AZURE_MANAGED_HSM_URL ?? "").trim();
-  const keyPrefix = (
-    options.keyPrefix ??
-    env.AZURE_MANAGED_HSM_KEY_PREFIX ??
-    ""
-  ).trim();
+  const url = trimConfigValue(options.url, env.AZURE_MANAGED_HSM_URL);
+  const keyPrefix = trimConfigValue(
+    options.keyPrefix,
+    env.AZURE_MANAGED_HSM_KEY_PREFIX
+  );
 
   assertKeyPrefix(keyPrefix);
 
-  const envEnabled = parseEnabledFlag(env.AZURE_MANAGED_HSM_ENABLED);
+  const envEnabled = parseEnabledFlag(
+    env.AZURE_MANAGED_HSM_ENABLED,
+    "AZURE_MANAGED_HSM_ENABLED",
+    undefined
+  );
   let enabled: boolean;
   if (options.enabled !== undefined) {
     enabled = options.enabled;
