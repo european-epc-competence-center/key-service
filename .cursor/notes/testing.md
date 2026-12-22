@@ -70,7 +70,7 @@ Each production sign pays three PBKDF2 derivations (`PBKDF2_ITERATIONS`, default
 
 ## Azure Managed HSM
 
-Unit tests mock the Azure and Google KMS clients. A live Managed HSM pool is expensive (~$3.20/hour) and is not required for CI. See [azure-managed-hsm.md](./azure-managed-hsm.md) and [google-cloud-hsm.md](./google-cloud-hsm.md).
+Unit tests mock the Azure and Google KMS clients. A live Managed HSM pool is expensive (~$3.20/hour) and is not required for CI. `*.lazy.spec.ts` asserts the SDK loaders stay unused when a backend is disabled or a test double is injected. See [azure-managed-hsm.md](./azure-managed-hsm.md) and [google-cloud-hsm.md](./google-cloud-hsm.md).
 
 ## Related files
 

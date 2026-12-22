@@ -6,6 +6,10 @@ import {
   UnsupportedException,
 } from "../types/custom-exceptions";
 import { KeyService } from "./key.service";
+import { KeyBackendRegistry } from "../key-backends/key-backend.registry";
+import { SoftwareKeyBackend } from "../software-keys/software-key.backend";
+import { SoftwareKeyService } from "../software-keys/software-key.service";
+import { GoogleCloudHsmBackend } from "../google-cloud-hsm/google-cloud-hsm.backend";
 
 describe("KeyService Google Cloud HSM backend", () => {
   const identifier = "did:web:example.com#g1";
@@ -52,12 +56,16 @@ describe("KeyService Google Cloud HSM backend", () => {
       deleteKey: jest.fn(),
       getKeyAttestation: jest.fn(),
     };
+    const software = new SoftwareKeyBackend(
+      new SoftwareKeyService(),
+      { attest: jest.fn() } as any
+    );
+    const google = new GoogleCloudHsmBackend(googleCloudHsmService as any);
+    const registry = new KeyBackendRegistry(software, undefined, google);
     const service = new KeyService(
       keyStorageService as any,
       {} as any,
-      {} as any,
-      undefined,
-      googleCloudHsmService as any
+      registry
     );
     return { service, keyStorageService, googleCloudHsmService };
   }

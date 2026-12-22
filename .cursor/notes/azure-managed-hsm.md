@@ -14,7 +14,7 @@ Branch guide: `docs/azure-managed-hsm-integration.md`. Product plan: `../company
 
 Helm: `keyService.azureManagedHsm.{enabled,url,keyPrefix,workloadIdentity.*}` → deployment env.
 
-Register: `AzureManagedHsmModule.forRoot()` in `app.module.ts`. Check `AzureManagedHsmService.isEnabled()` before use. Azure SDK clients are lazy (no credential until a call).
+Register: `AzureManagedHsmModule.forRoot()` from `KeyBackendsModule` (always registered so cached attestation still works). Check `AzureManagedHsmService.isEnabled()` before use. `@azure/identity` and `@azure/keyvault-keys` load only through `azure-managed-hsm.sdk.ts` when an enabled call must construct a real credential or client. Type-only SDK imports stay in mapper/constants/service. Test doubles skip the load.
 
 Auth: `DefaultAzureCredential` (AKS workload identity preferred; local `az login` or client secret env vars).
 
@@ -27,8 +27,12 @@ Test doubles via Nest tokens: `AZURE_MANAGED_HSM_CREDENTIAL`, `AZURE_MANAGED_HSM
 | `azure-managed-hsm.module.ts` | `forRoot()` dynamic module |
 | `azure-managed-hsm.config.ts` | env/options → config; URL + prefix validation |
 | `azure-managed-hsm.service.ts` | create / sign-digest / delete / attestation |
+| `azure-managed-hsm.sdk.ts` | on-demand `import()` of Azure identity and Key Vault keys |
+| `azure-managed-hsm.backend.ts` | `KeyBackend` adapter over the Azure service |
 | `azure-managed-hsm.mapper.ts` | JWK + attestation serialization (no SDK side effects) |
-| `azure-managed-hsm.types.ts` / `.constants.ts` | types + DI tokens |
+| `azure-managed-hsm.types.ts` / `.constants.ts` | types + DI tokens; HSM key-type string constants |
+
+Shared contract: `apps/app/src/key-backends/`. Software custody: `apps/app/src/software-keys/`.
 
 ## Azure API map
 
@@ -51,7 +55,7 @@ Test doubles via Nest tokens: `AZURE_MANAGED_HSM_CREDENTIAL`, `AZURE_MANAGED_HSM
 
 `POST /attestation` — body `AttestationRequestDto` (`identifier`, `secrets`, optional `refresh`).
 
-Both backends return `AzureManagedHsmAttestationEvidence` (`key` + `attributes.attestation` with `certificatePemFile`, `privateKeyAttestation`, `publicKeyAttestation`).
+All backends return `KeyAttestationEvidence` (`key` + `attributes.attestation` with `certificatePemFile`, `privateKeyAttestation`, `publicKeyAttestation`). `AzureManagedHsmAttestationEvidence` is an alias of that type.
 
 **Azure Managed HSM**
 
@@ -63,7 +67,7 @@ Requires HSM module enabled for live fetch. Generate/custody wiring that creates
 
 **Software**
 
-Same response shape. `SoftwareKeyAttestationService` derives a P-256 signing key with HKDF from the mounted signing secret only (`SecretService.deriveMountedSecret`, info `software-key-attestation-signing-key-v1`). Blobs are canonical JSON plus a 64-byte P-1363 signature. The nonce is RFC 6979, so the same secret and statement always yield the same certificate and blobs. `attributes.attestation.version` is `EECC-SW-1`. The certificate subject is `key-service software attestation` (self-signed). It does not chain to Marvell or Microsoft. Statements set `exportable: false` and `backend: software`. Software attestation is opt-in (`SOFTWARE_KEY_ATTESTATION_ENABLED`); when it is on, `/export` is refused. Code: `software-key-attestation.ts`, `software-attestation-certificate.ts`, `software-attestation-sign.ts`.
+Same response shape. `SoftwareKeyAttestationService` derives a P-256 signing key with HKDF from the mounted signing secret only (`SecretService.deriveMountedSecret`, info `software-key-attestation-signing-key-v1`). Blobs are canonical JSON plus a 64-byte P-1363 signature. The nonce is RFC 6979, so the same secret and statement always yield the same certificate and blobs. `attributes.attestation.version` is `EECC-SW-1`. The certificate subject is `key-service software attestation` (self-signed). It does not chain to Marvell or Microsoft. Statements set `exportable: false` and `backend: software`. Software attestation is opt-in (`SOFTWARE_KEY_ATTESTATION_ENABLED`); when it is on, `/export` is refused. Code: `apps/app/src/software-keys/software-key-attestation.ts`, `software-attestation-certificate.ts`, `software-attestation-sign.ts`.
 
 ## Integration status
 
@@ -71,6 +75,7 @@ Same response shape. `SoftwareKeyAttestationService` derives a P-256 signing key
 - `POST /attestation` hand-out: done
 - `EncryptedKey` columns + migration for HSM metadata: done
 - `KEY_BACKEND` generate/sign/delete + export refusal: done (Azure and Google)
+- Shared `KeyBackend` + software module: done (`apps/app/src/key-backends/`, `apps/app/src/software-keys/`)
 - Only one backend may be active; software attestation is opt-in and disables `/export`
 - Google Cloud HSM backend: see [google-cloud-hsm.md](./google-cloud-hsm.md)
 

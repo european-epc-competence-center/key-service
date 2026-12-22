@@ -1,5 +1,6 @@
 export { AzureManagedHsmModule } from "./azure-managed-hsm.module";
 export { AzureManagedHsmService } from "./azure-managed-hsm.service";
+export { AzureManagedHsmBackend } from "./azure-managed-hsm.backend";
 export {
   azureKeyToPublicJwk,
   bytesToBase64Url,

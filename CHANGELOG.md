@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Azure Managed HSM and Google Cloud HSM SDKs load only when an enabled backend constructs a real client. Software-only processes no longer import `@azure/identity`, `@azure/keyvault-keys`, or `@google-cloud/kms` at startup. Adapter modules stay registered so cached HSM attestation still works
+- Software key custody is a Nest module (`apps/app/src/software-keys/`) that implements the shared `KeyBackend` interface with Azure Managed HSM and Google Cloud HSM. `KeyService` selects backends through `KeyBackendRegistry`. HTTP, storage, Helm, and attestation JSON are unchanged
+
 ### Added
 - Optional Google Cloud HSM backend (`apps/app/src/google-cloud-hsm/`) using Cloud KMS with `protectionLevel` `HSM` or `HSM_SINGLE_TENANT`. Configure with `GOOGLE_CLOUD_HSM_*` and `KEY_BACKEND=google-cloud-hsm`. Generate creates `EC_SIGN_P256_SHA256` or `RSA_SIGN_PSS_4096_SHA256` keys, signing uses `asymmetricSign` on a SHA-256 digest (ES256 DER signatures are converted to IEEE P1363), delete schedules version destruction, and `POST /attestation` returns Cloud HSM attestation evidence. Dependency: `@google-cloud/kms`. Helm: `keyService.googleCloudHsm` and `keyService.keyBackend`
 - `KEY_BACKEND` selects the generate backend (`software`, `azure-managed-hsm`, `google-cloud-hsm`). Only one backend may be active; boot fails if Azure and Google are both enabled or if `KEY_BACKEND` does not match the enabled HSM. HSM generate stores a public key plus `authProof`, refuses `/export`, and signs through the HSM. Ed25519 stays software-only

@@ -67,10 +67,7 @@ function createClient(
 
 describe("GoogleCloudHsmService", () => {
   it("refuses calls when disabled", async () => {
-    const service = new GoogleCloudHsmService(
-      { ...config, enabled: false },
-      createClient()
-    );
+    const service = new GoogleCloudHsmService({ ...config, enabled: false });
     await expect(service.createSigningKey("k1", "ES256")).rejects.toThrow(
       ConfigurationException
     );

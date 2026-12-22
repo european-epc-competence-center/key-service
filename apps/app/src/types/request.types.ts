@@ -6,7 +6,7 @@ import { VerificationMethod } from "./verification-method.types";
 import { SignatureType } from "./key-types.enum";
 import { KeyType } from "./key-format.enum";
 import { KeyBackendId } from "./key-backend.enum";
-import type { AzureManagedHsmAttestationEvidence } from "../azure-managed-hsm/azure-managed-hsm.types";
+import type { KeyAttestationEvidence } from "../key-backends/key-backend.types";
 
 /**
  * Request body type for signing operations
@@ -75,7 +75,7 @@ export interface KeyAttestationResponse {
   azureKeyName: string | null;
   googleKeyId?: string | null;
   googleKeyName?: string | null;
-  attestation: AzureManagedHsmAttestationEvidence;
+  attestation: KeyAttestationEvidence;
   attestationFetchedAt: string | null;
   /** True when evidence was issued or fetched on this request (vs cached row). */
   refreshed: boolean;

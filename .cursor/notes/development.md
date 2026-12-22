@@ -13,8 +13,9 @@ npm run test:db:start # Start test PostgreSQL database
 
 #### Service Pattern
 - Services in `apps/app/src/` follow NestJS dependency injection
-- Clear separation: KeyService → KeyStorageService → Database
+- Clear separation: KeyService → KeyBackendRegistry → custody backend; KeyStorageService → Database
 - Each service has focused responsibility
+- Software, Azure, and Google custody modules implement `KeyBackend`
 
 #### Type-First Development
 - All types defined in `apps/app/src/types/`

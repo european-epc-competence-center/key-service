@@ -40,30 +40,7 @@ export interface GoogleCloudHsmCreatedKey {
   publicJwk: GoogleCloudHsmPublicJwk;
 }
 
-export interface GoogleCloudHsmAttestationEvidence {
-  key: {
-    kid?: string;
-    kty?: string;
-    keyOps?: string[];
-    crv?: string;
-    x?: string;
-    y?: string;
-    n?: string;
-    e?: string;
-  };
-  attributes: {
-    enabled?: boolean;
-    created?: string | Date | null;
-    updated?: string | Date | null;
-    version?: string;
-    attestation?: {
-      version?: string;
-      certificatePemFile?: string;
-      privateKeyAttestation?: string;
-      publicKeyAttestation?: string;
-    };
-  };
-}
+export type { KeyAttestationEvidence as GoogleCloudHsmAttestationEvidence } from "../key-backends/key-backend.types";
 
 export interface GoogleCloudHsmModuleOptions {
   enabled?: boolean;

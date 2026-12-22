@@ -1,18 +1,16 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { createHash } from "crypto";
-import { DefaultAzureCredential, TokenCredential } from "@azure/identity";
-import {
-  CryptographyClient,
-  KeyClient,
-  KnownKeyCurveNames,
-  KnownKeyOperations,
-  KnownKeyTypes,
-} from "@azure/keyvault-keys";
+import type { TokenCredential } from "@azure/identity";
+import type { KeyClient } from "@azure/keyvault-keys";
 import {
   ConfigurationException,
   KeyException,
 } from "../types/custom-exceptions";
 import {
+  AZURE_HSM_CURVE_P256,
+  AZURE_HSM_KEY_TYPE_EC,
+  AZURE_HSM_KEY_TYPE_RSA,
+  AZURE_HSM_SIGN_VERIFY_OPS,
   AZURE_MANAGED_HSM_CONFIG,
   AZURE_MANAGED_HSM_CREDENTIAL,
   AZURE_MANAGED_HSM_CRYPTO_FACTORY,
@@ -25,6 +23,10 @@ import {
   serializeKeyAttestation,
 } from "./azure-managed-hsm.mapper";
 import {
+  loadAzureIdentity,
+  loadAzureKeyVaultKeys,
+} from "./azure-managed-hsm.sdk";
+import {
   AzureManagedHsmAttestationEvidence,
   AzureManagedHsmConfig,
   AzureManagedHsmCreatedKey,
@@ -32,10 +34,6 @@ import {
 } from "./azure-managed-hsm.types";
 
 const SHA256_DIGEST_BYTES = 32;
-const SIGN_VERIFY_OPS = [
-  KnownKeyOperations.Sign,
-  KnownKeyOperations.Verify,
-] as const;
 
 /**
  * Dedicated Azure Key Vault Managed HSM client.
@@ -43,12 +41,15 @@ const SIGN_VERIFY_OPS = [
  * Disabled by default. When enabled, private key material never leaves the HSM.
  * Auth: AKS workload identity / managed identity, or local `az login` /
  * `AZURE_TENANT_ID` + `AZURE_CLIENT_ID` + `AZURE_CLIENT_SECRET`.
+ *
+ * Azure SDK packages are imported only when an enabled call must construct a
+ * real credential or client. Test doubles skip that load.
  */
 @Injectable()
 export class AzureManagedHsmService {
   private credential?: TokenCredential;
   private keyClient?: KeyClient;
-  private readonly cryptoFactory: AzureManagedHsmCryptoFactory;
+  private readonly cryptoFactory?: AzureManagedHsmCryptoFactory;
 
   constructor(
     @Inject(AZURE_MANAGED_HSM_CONFIG)
@@ -65,9 +66,7 @@ export class AzureManagedHsmService {
   ) {
     this.credential = credential;
     this.keyClient = keyClient;
-    this.cryptoFactory =
-      cryptoFactory ??
-      ((keyId, cred) => new CryptographyClient(keyId, cred));
+    this.cryptoFactory = cryptoFactory;
   }
 
   isEnabled(): boolean {
@@ -99,17 +98,17 @@ export class AzureManagedHsmService {
     name: string,
     algorithm: AzureManagedHsmSignAlgorithm
   ): Promise<AzureManagedHsmCreatedKey> {
-    const client = this.requireKeyClient();
+    const client = await this.requireKeyClient();
 
     const key =
       algorithm === "ES256"
-        ? await client.createKey(name, KnownKeyTypes.ECHSM, {
-            curve: KnownKeyCurveNames.P256,
-            keyOps: [...SIGN_VERIFY_OPS],
+        ? await client.createKey(name, AZURE_HSM_KEY_TYPE_EC, {
+            curve: AZURE_HSM_CURVE_P256,
+            keyOps: [...AZURE_HSM_SIGN_VERIFY_OPS],
           })
-        : await client.createKey(name, KnownKeyTypes.RSAHSM, {
+        : await client.createKey(name, AZURE_HSM_KEY_TYPE_RSA, {
             keySize: 4096,
-            keyOps: [...SIGN_VERIFY_OPS],
+            keyOps: [...AZURE_HSM_SIGN_VERIFY_OPS],
           });
 
     if (!key.id) {
@@ -140,7 +139,7 @@ export class AzureManagedHsmService {
         `Azure ${algorithm} expects a ${SHA256_DIGEST_BYTES}-byte SHA-256 digest, got ${digest.length} bytes`
       );
     }
-    const crypto = this.cryptoFactory(keyId, this.requireCredential());
+    const crypto = await this.requireCryptoClient(keyId);
     const { result } = await crypto.sign(algorithm, digest);
     if (!result) {
       throw new KeyException("Azure sign returned an empty signature");
@@ -167,7 +166,7 @@ export class AzureManagedHsmService {
     name: string,
     version?: string
   ): Promise<AzureManagedHsmCreatedKey> {
-    const client = this.requireKeyClient();
+    const client = await this.requireKeyClient();
     const key = await client.getKey(name, { version });
     if (!key.id) {
       throw new KeyException(`Azure getKey(${name}) returned no key id`);
@@ -186,7 +185,7 @@ export class AzureManagedHsmService {
    * governed by the Managed HSM retention policy.
    */
   async deleteKey(name: string): Promise<void> {
-    const client = this.requireKeyClient();
+    const client = await this.requireKeyClient();
     const poller = await client.beginDeleteKey(name);
     await poller.pollUntilDone();
   }
@@ -200,7 +199,7 @@ export class AzureManagedHsmService {
     name: string,
     version?: string
   ): Promise<AzureManagedHsmAttestationEvidence> {
-    const client = this.requireKeyClient();
+    const client = await this.requireKeyClient();
     const key = await client.getKeyAttestation(
       name,
       version ? { version } : undefined
@@ -208,23 +207,34 @@ export class AzureManagedHsmService {
     return serializeKeyAttestation(key);
   }
 
-  private requireKeyClient(): KeyClient {
+  private async requireKeyClient(): Promise<KeyClient> {
     this.assertEnabled();
     if (!this.keyClient) {
+      const { KeyClient } = await loadAzureKeyVaultKeys();
       this.keyClient = new KeyClient(
         this.config.url,
-        this.requireCredential()
+        await this.requireCredential()
       );
     }
     return this.keyClient;
   }
 
-  private requireCredential(): TokenCredential {
+  private async requireCredential(): Promise<TokenCredential> {
     this.assertEnabled();
     if (!this.credential) {
+      const { DefaultAzureCredential } = await loadAzureIdentity();
       this.credential = new DefaultAzureCredential();
     }
     return this.credential;
+  }
+
+  private async requireCryptoClient(keyId: string) {
+    const credential = await this.requireCredential();
+    if (this.cryptoFactory) {
+      return this.cryptoFactory(keyId, credential);
+    }
+    const { CryptographyClient } = await loadAzureKeyVaultKeys();
+    return new CryptographyClient(keyId, credential);
   }
 
   private assertEnabled(): void {

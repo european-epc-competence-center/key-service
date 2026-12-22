@@ -19,6 +19,8 @@ key-service/
 │   │   ├── config/             # Configuration files (CORS, DB, failed attempts)
 │   │   ├── filters/            # Global exception handling
 │   │   ├── health/             # Health check endpoints
+│   │   ├── key-backends/       # Shared KeyBackend interface + registry
+│   │   ├── software-keys/      # Always-on software custody module
 │   │   ├── key-services/       # Core key management services
 │   │   ├── pipes/              # Request body validation pipe
 │   │   ├── signing-services/   # Credential signing services
@@ -28,7 +30,7 @@ key-service/
 ├── contexts/                   # Bundled JSON-LD @context cache (incl. `gs1/`; inject extras at /contexts)
 ├── docker/                     # Docker configuration
 ├── docs/                       # Security and architecture documentation (incl. `azure-managed-hsm-integration.md`)
-│                               # Azure HSM: `apps/app/src/azure-managed-hsm/`; Google Cloud HSM: `apps/app/src/google-cloud-hsm/` (both optional, disabled by default)
+│                               # Software: `apps/app/src/software-keys/`; Azure HSM: `apps/app/src/azure-managed-hsm/`; Google Cloud HSM: `apps/app/src/google-cloud-hsm/` (HSMs optional, disabled by default; vendor SDKs load only when an enabled backend constructs a client). Shared contract: `apps/app/src/key-backends/`
 ├── helm/                       # Kubernetes Helm chart
 ├── migrations/                 # Database migrations
 ├── scripts/                    # Build and release scripts
@@ -50,12 +52,12 @@ key-service/
 
 ### Main Components
 
-1. **KeyService** - Core key generation, export, and import
+1. **KeyService** - Orchestrates generate/sign/delete/attest/export/import via `KeyBackendRegistry`
 2. **KeyExportService** - Passphrase-encrypted compact JWE for key export (`PBES2-HS512+A256KW` + `A256GCM`)
 3. **KeyStorageService** - Database operations for encrypted keys
 4. **SecretService** - Encryption/decryption of key materials
 5. **PayloadEncryptionService** - AES-256-GCM request decryption (clients send encrypted, service responds plain)
-6. **SoftwareKeyAttestationService** - software `POST /attestation` (same evidence shape as Azure HSM; see azure-managed-hsm.md)
+6. **SoftwareKeysModule** / **SoftwareKeyAttestationService** - software custody and `POST /attestation` (same evidence shape as Azure HSM; see azure-managed-hsm.md)
 7. **JwtSigningService** - JWT-VC signing implementation
 8. **DataIntegritySigningService** - Data Integrity proof signing
 9. **FailedAttemptsCacheService** - Security rate limiting
@@ -157,6 +159,8 @@ npm run build
 
 - `README.md` - Project documentation (API, local testing with test DB, deployment)
 - `apps/app/src/app.module.ts` - Main application module
+- `apps/app/src/key-backends/` - Shared `KeyBackend` interface and registry
+- `apps/app/src/software-keys/` - Software custody module
 - `apps/app/src/main.ts` - Application bootstrap with input validation
 - `apps/app/src/app.controller.ts` - API endpoints (VC/VP signing, key generation)
 - `apps/app/src/types/request.dto.ts` - Request DTOs with validation decorators

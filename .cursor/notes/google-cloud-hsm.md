@@ -1,6 +1,6 @@
 # Google Cloud HSM module
 
-Dedicated NestJS module: `apps/app/src/google-cloud-hsm/`. Optional device-custody backend. Default **disabled**.
+Dedicated NestJS module: `apps/app/src/google-cloud-hsm/`. Optional device-custody backend. Default **disabled**. `GoogleCloudHsmBackend` implements the shared `KeyBackend` contract (`apps/app/src/key-backends/`).
 
 API: Cloud KMS (`@google-cloud/kms`), not Azure Key Vault. Docs: create key, algorithms, asymmetricSign, getPublicKey, attestation, destroy.
 
@@ -20,6 +20,8 @@ API: Cloud KMS (`@google-cloud/kms`), not Azure Key Vault. Docs: create key, alg
 | ADC | `GOOGLE_APPLICATION_CREDENTIALS` or GKE workload identity |
 
 Helm: `keyService.keyBackend`, `keyService.googleCloudHsm.*`.
+
+Register: `GoogleCloudHsmModule.forRoot()` from `KeyBackendsModule` (always registered so cached attestation still works). `@google-cloud/kms` loads only through `google-cloud-hsm.sdk.ts` when an enabled call must construct a real client. Test doubles skip the load.
 
 Test double: Nest token `GOOGLE_CLOUD_HSM_KMS_CLIENT`.
 
@@ -61,6 +63,7 @@ No live Cloud HSM is configured here: `gcloud` is absent, Helm/chart defaults le
 ## Integration status
 
 - Module + Helm + generate/sign/delete/export refusal/attestation: done
+- `GoogleCloudHsmBackend` implements shared `KeyBackend` (`apps/app/src/key-backends/`)
 - Create/sign/public-key/algorithm mapping matches Cloud KMS for ES256 and PS256
 - Client construction, path helpers, `createCryptoKey` / `asymmetricSign` / `getPublicKey` / `getCryptoKeyVersion` / `destroyCryptoKeyVersion` match the Node samples
 - Remaining spec gaps: asymmetric `primary`, full CRC32C/`name` checks from `signAsymmetric.js` and `getPublicKey.js`, attestation verification, key-prefix length vs 63-char `cryptoKeyId`

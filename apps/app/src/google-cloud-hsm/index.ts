@@ -1,5 +1,6 @@
 export { GoogleCloudHsmModule } from "./google-cloud-hsm.module";
 export { GoogleCloudHsmService } from "./google-cloud-hsm.service";
+export { GoogleCloudHsmBackend } from "./google-cloud-hsm.backend";
 export {
   bytesToBase64Url,
   crc32c,

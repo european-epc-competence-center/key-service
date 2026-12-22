@@ -1,4 +1,4 @@
-import { KeyVaultKey } from "@azure/keyvault-keys";
+import type { KeyVaultKey } from "@azure/keyvault-keys";
 import { KeyException } from "../types/custom-exceptions";
 import {
   AzureManagedHsmAttestationEvidence,

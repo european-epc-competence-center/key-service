@@ -4,6 +4,10 @@ import {
   UnsupportedException,
 } from "../types/custom-exceptions";
 import { KeyService } from "./key.service";
+import { KeyBackendRegistry } from "../key-backends/key-backend.registry";
+import { SoftwareKeyBackend } from "../software-keys/software-key.backend";
+import { SoftwareKeyService } from "../software-keys/software-key.service";
+import { AzureManagedHsmBackend } from "../azure-managed-hsm/azure-managed-hsm.backend";
 
 describe("KeyService.getKeyAttestation", () => {
   const identifier = "did:web:example.com#key-1";
@@ -43,6 +47,8 @@ describe("KeyService.getKeyAttestation", () => {
       createdAt: new Date("2026-02-01T00:00:00.000Z"),
       azureKeyId: "https://myhsm.managedhsm.azure.net/keys/k1/v1",
       azureKeyName: "k1",
+      googleKeyId: null,
+      googleKeyName: null,
       attestation: null,
       attestationFetchedAt: null,
       ...overrides.row,
@@ -63,11 +69,16 @@ describe("KeyService.getKeyAttestation", () => {
     const softwareKeyAttestation = {
       attest: overrides.attest ?? jest.fn().mockResolvedValue(evidence),
     };
+    const software = new SoftwareKeyBackend(
+      new SoftwareKeyService(),
+      softwareKeyAttestation as any
+    );
+    const azure = new AzureManagedHsmBackend(azureManagedHsmService as any);
+    const registry = new KeyBackendRegistry(software, azure);
     const service = new KeyService(
       keyStorageService as any,
       {} as any,
-      softwareKeyAttestation as any,
-      azureManagedHsmService as any
+      registry
     );
     return {
       service,

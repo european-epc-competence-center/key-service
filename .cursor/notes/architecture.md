@@ -6,19 +6,23 @@
 
 ```
 AppModule
-├── KeyService (core key operations)
+├── KeyService (orchestrates custody via KeyBackendRegistry)
 ├── KeyExportService (passphrase JWE export/import; see security.md)
 ├── KeyStorageService (database layer)
-├── SecretService (encryption/decryption)
 ├── PayloadEncryptionService (AES-256-GCM payload encryption)
 ├── FailedAttemptsCacheService (security)
 ├── JwtSigningService (JWT-VC signing)
 ├── DataIntegritySigningService (DI proofs - Ed25519 & ES256)
-├── SoftwareKeyAttestationService (software `POST /attestation`; see azure-managed-hsm.md)
-├── AzureManagedHsmModule (optional; see azure-managed-hsm.md)
-│   └── AzureManagedHsmService — create / sign-digest / attestation
-├── GoogleCloudHsmModule (optional; see google-cloud-hsm.md)
-│   └── GoogleCloudHsmService — Cloud KMS HSM create / sign-digest / attestation
+├── KeyBackendsModule
+│   ├── KeyBackendRegistry — `forGenerate()` / `forRow()` / `resolve()`
+│   ├── SoftwareKeysModule (always on)
+│   │   ├── SecretService
+│   │   ├── SoftwareKeyBackend / SoftwareKeyService
+│   │   └── SoftwareKeyAttestationService (`POST /attestation`; see azure-managed-hsm.md)
+│   ├── AzureManagedHsmModule (optional; see azure-managed-hsm.md)
+│   │   └── AzureManagedHsmBackend → AzureManagedHsmService
+│   └── GoogleCloudHsmModule (optional; see google-cloud-hsm.md)
+│       └── GoogleCloudHsmBackend → GoogleCloudHsmService
 └── DocumentLoaderService (JSON-LD) → JsonLdContextCache (filesystem)
 ```
 
@@ -28,6 +32,10 @@ AppModule
 - Inject: mount at `/contexts` or set `JSONLD_CONTEXT_DIRS`; later dirs override same URL
 - Loader order: FS cache → in-memory TTL → HTTP/IPFS fetch
 - Code: `jsonld-context-cache.ts`, `document-loader.service.ts`; ops: `contexts/README.md`
+
+### Key backends
+
+`KeyBackend` (`apps/app/src/key-backends/key-backend.ts`) is the shared custody contract: `supports`, `generate`, `toKeyPair`, `deleteRemote`, `fetchAttestation`. Persistence, secret authorization, export/import policy, and attestation cache stay in `KeyService` / `KeyStorageService`. Signing still uses `KeyPair.signer()`. Attestation JSON is `KeyAttestationEvidence`. HSM adapter modules stay registered when disabled; Azure and Google SDK packages load only when an enabled backend constructs a real client (`azure-managed-hsm.sdk.ts`, `google-cloud-hsm.sdk.ts`).
 
 ### Key Dependencies
 

@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { createHash } from "crypto";
-import { KeyManagementServiceClient } from "@google-cloud/kms";
 import {
   ConfigurationException,
   KeyException,
@@ -19,6 +18,7 @@ import {
   serializeGoogleAttestation,
   versionFromGoogleKeyId,
 } from "./google-cloud-hsm.mapper";
+import { loadGoogleCloudKms } from "./google-cloud-hsm.sdk";
 import {
   GoogleCloudHsmAttestationEvidence,
   GoogleCloudHsmConfig,
@@ -37,6 +37,9 @@ const VERSION_POLL_MS = 250;
  *
  * Auth: Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`,
  * GKE workload identity, or `gcloud auth application-default login`).
+ *
+ * `@google-cloud/kms` is imported only when an enabled call must construct a
+ * real client. Test doubles skip that load.
  */
 @Injectable()
 export class GoogleCloudHsmService {
@@ -83,7 +86,7 @@ export class GoogleCloudHsmService {
     name: string,
     algorithm: GoogleCloudHsmSignAlgorithm
   ): Promise<GoogleCloudHsmCreatedKey> {
-    const client = this.requireClient();
+    const client = await this.requireClient();
     const parent = client.keyRingPath(
       this.config.projectId,
       this.config.locationId,
@@ -133,7 +136,7 @@ export class GoogleCloudHsmService {
       );
     }
     const digestBuf = Buffer.from(digest);
-    const [response] = await this.requireClient().asymmetricSign({
+    const [response] = await (await this.requireClient()).asymmetricSign({
       name: keyId,
       digest: { sha256: digestBuf },
       digestCrc32c: { value: crc32c(digestBuf) },
@@ -168,7 +171,7 @@ export class GoogleCloudHsmService {
     name: string,
     version?: string
   ): Promise<GoogleCloudHsmCreatedKey> {
-    const keyId = this.versionName(name, version);
+    const keyId = await this.versionName(name, version);
     return this.loadCreatedKey(name, keyId);
   }
 
@@ -178,7 +181,7 @@ export class GoogleCloudHsmService {
    */
   async deleteKey(name: string, version?: string): Promise<void> {
     const keyId = await this.resolveVersionName(name, version);
-    await this.requireClient().destroyCryptoKeyVersion({ name: keyId });
+    await (await this.requireClient()).destroyCryptoKeyVersion({ name: keyId });
   }
 
   async getKeyAttestation(
@@ -186,7 +189,7 @@ export class GoogleCloudHsmService {
     version?: string
   ): Promise<GoogleCloudHsmAttestationEvidence> {
     const keyId = await this.resolveVersionName(name, version);
-    const client = this.requireClient();
+    const client = await this.requireClient();
     const [meta] = await client.getCryptoKeyVersion({ name: keyId });
     const created = await this.loadCreatedKey(name, keyId);
     return serializeGoogleAttestation({
@@ -203,7 +206,9 @@ export class GoogleCloudHsmService {
     keyId: string,
     algorithm?: GoogleCloudHsmSignAlgorithm
   ): Promise<GoogleCloudHsmCreatedKey> {
-    const [publicKey] = await this.requireClient().getPublicKey({ name: keyId });
+    const [publicKey] = await (await this.requireClient()).getPublicKey({
+      name: keyId,
+    });
     if (!publicKey.pem) {
       throw new KeyException("Google getPublicKey did not return a PEM");
     }
@@ -226,7 +231,7 @@ export class GoogleCloudHsmService {
   }
 
   private async waitForEnabledVersion(versionName: string): Promise<string> {
-    const client = this.requireClient();
+    const client = await this.requireClient();
     for (let attempt = 0; attempt < VERSION_POLL_ATTEMPTS; attempt += 1) {
       const [version] = await client.getCryptoKeyVersion({ name: versionName });
       const state = String(version.state ?? "");
@@ -252,7 +257,7 @@ export class GoogleCloudHsmService {
     if (version) {
       return this.versionName(name, version);
     }
-    const client = this.requireClient();
+    const client = await this.requireClient();
     const cryptoKeyName = client.cryptoKeyPath(
       this.config.projectId,
       this.config.locationId,
@@ -268,8 +273,9 @@ export class GoogleCloudHsmService {
     return cryptoKey.primary.name;
   }
 
-  private versionName(name: string, version?: string): string {
-    return this.requireClient().cryptoKeyVersionPath(
+  private async versionName(name: string, version?: string): Promise<string> {
+    const client = await this.requireClient();
+    return client.cryptoKeyVersionPath(
       this.config.projectId,
       this.config.locationId,
       this.config.keyRingId,
@@ -278,10 +284,12 @@ export class GoogleCloudHsmService {
     );
   }
 
-  private requireClient(): GoogleCloudHsmKmsClient {
+  private async requireClient(): Promise<GoogleCloudHsmKmsClient> {
     this.assertEnabled();
     if (!this.client) {
-      this.client = new KeyManagementServiceClient() as unknown as GoogleCloudHsmKmsClient;
+      const { KeyManagementServiceClient } = await loadGoogleCloudKms();
+      this.client =
+        new KeyManagementServiceClient() as unknown as GoogleCloudHsmKmsClient;
     }
     return this.client;
   }

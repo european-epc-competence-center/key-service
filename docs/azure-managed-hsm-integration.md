@@ -30,9 +30,10 @@ AppController
         → KeyService.generateKeyPair / deleteKey / exportKey / importKey
                 │
                 ▼
-         KeyBackend (interface)
-            ├── SoftwareKeyBackend     (today’s Node generate + SecretService AES-GCM)
-            └── AzureManagedHsmBackend (@azure/keyvault-keys → Managed HSM)
+         KeyBackendRegistry → KeyBackend
+            ├── SoftwareKeyBackend       (`apps/app/src/software-keys/`)
+            ├── AzureManagedHsmBackend   (`apps/app/src/azure-managed-hsm/`)
+            └── GoogleCloudHsmBackend    (`apps/app/src/google-cloud-hsm/`)
 ```
 
 **Do not** put the Azure SDK in company-wallet. **Do not** decrypt HSM private keys into Node (there are none to decrypt).
@@ -133,23 +134,26 @@ Validate with Microsoft’s script (Marvell + Microsoft chain). Persist attestat
 ## 4. Suggested file layout
 
 ```text
-apps/app/src/azure-managed-hsm/   # dedicated Nest module (done)
-  azure-managed-hsm.module.ts    # AzureManagedHsmModule.forRoot()
-  azure-managed-hsm.service.ts   # KeyClient / CryptographyClient / attestation
-  azure-managed-hsm.config.ts    # ENABLED / URL / KEY_PREFIX
+apps/app/src/key-backends/          # shared KeyBackend + registry
+  key-backend.ts
+  key-backend.registry.ts
+  key-backends.module.ts
+apps/app/src/software-keys/         # always-on software custody
+  software-key.backend.ts
+  software-key.service.ts
+  software-key-attestation.ts
+apps/app/src/azure-managed-hsm/     # optional Azure Managed HSM
+  azure-managed-hsm.module.ts
+  azure-managed-hsm.service.ts
+  azure-managed-hsm.backend.ts
+apps/app/src/google-cloud-hsm/      # optional Google Cloud HSM
+  google-cloud-hsm.backend.ts
 apps/app/src/key-services/
-  key.service.ts                 # orchestrates; selects backend (next)
-  key-storage.service.ts         # PG access (HSM columns started)
-  secret.service.ts              # software encrypt + HSM auth proof
-  key-export.service.ts          # refuse HSM keys
-  backends/                      # planned KeyBackend adapters
-    key-backend.ts
-    software-key-backend.ts
-    azure-managed-hsm-backend.ts # uses AzureManagedHsmService
-  entities/
-    encrypted-key.entity.ts      # backend / azure* / authProof / attestation
-migrations/
-  <timestamp>-AddKeyBackendColumns.ts
+  key.service.ts                    # orchestrates; persist / auth / export
+  key-storage.service.ts
+  secret.service.ts
+  key-export.service.ts
+  entities/encrypted-key.entity.ts
 ```
 
 ---
@@ -191,54 +195,39 @@ This preserves the company-wallet multi-controller / user-key-file model without
 
 ---
 
-## 7. `KeyBackend` interface (sketch)
+## 7. `KeyBackend` interface
+
+Implemented in `apps/app/src/key-backends/key-backend.ts`. Persistence and secret authorization stay in `KeyService` / `KeyStorageService`.
 
 ```ts
-export type KeyBackendId = "software" | "azure-managed-hsm";
-
-export interface GenerateBackendResult {
-  backend: KeyBackendId;
-  publicKeyMultibaseOrJwk: string | object;
-  azureKeyId?: string;
-  azureKeyName?: string;
-  /** Private material only for software; omit for HSM */
-  privateKeyMultibaseOrJwk?: string | object;
+export interface GeneratedKeyMaterial {
+  publicKeyMultibase: string;
+  privateKeyMultibase?: string; // software only
+  azureKeyId?: string | null;
+  azureKeyName?: string | null;
+  googleKeyId?: string | null;
+  googleKeyName?: string | null;
 }
 
 export interface KeyBackend {
   readonly id: KeyBackendId;
-
   supports(signatureType: SignatureType): boolean;
-
-  generate(
-    signatureType: SignatureType,
-    keyFormat: KeyType,
-    identifier: string,
-    secrets: string[],
-  ): Promise<GenerateBackendResult>;
-
-  /**
-   * Return a KeyPair whose signer() performs the crypto.
-   * Software: local multibase key.
-   * Azure: signer calls CryptographyClient.sign.
-   */
-  getKeyPair(
-    row: EncryptedKey,
-    secrets: string[],
-    publicIdentifier: string,
-  ): Promise<KeyPair>;
-
-  delete(row: EncryptedKey, secrets: string[]): Promise<void>;
+  isAvailable(): boolean;
+  assertAvailable(): void;
+  generate(signatureType: SignatureType, identifier: string): Promise<GeneratedKeyMaterial>;
+  toKeyPair(authorized: AuthorizedKeyMaterial, publicIdentifier: string): Promise<KeyPair>;
+  deleteRemote(row: EncryptedKey, identifier: string): Promise<void>;
+  fetchAttestation(row, authorized, identifier, issuedAt): Promise<KeyAttestationEvidence>;
 }
 ```
 
-`KeyService` becomes:
+`KeyService`:
 
-1. Resolve backend from config **and** (for existing keys) `row.backend`.
-2. `generateKeyPair`: choose backend → generate → persist row → return verification method (reuse `toVerificationMethod`; HSM has no secret key — build VM from public only).
-3. `getKeyPair`: load row → `backend.getKeyPair`.
-4. `exportKey`: if `row.backend !== 'software'` → `BadRequestException` / domain exception “HSM-backed keys cannot be exported”.
-5. `importKey`: always software backend (or reject when default backend is Azure-only).
+1. Resolve backend from config **and** (for existing keys) `row.backend` via `KeyBackendRegistry`.
+2. `generateKeyPair`: choose backend → generate → persist row → return verification method (HSM has no secret key — build VM from public only).
+3. `getKeyPair`: authorize → `backend.toKeyPair`.
+4. `exportKey`: if `row.backend !== 'software'` → “HSM-backed keys cannot be exported”.
+5. `importKey`: always software backend.
 
 ---
 
@@ -292,7 +281,7 @@ Prefer widening types so `privateKey` is optional when `backend === 'azure-manag
 | Azure identity | Workload identity / `AZURE_CLIENT_ID` + federated token | when HSM module enabled |
 | `KEY_BACKEND` | `software` \| `azure-managed-hsm` | planned for KeyService switch (default `software`) |
 
-Dedicated Nest module: `apps/app/src/azure-managed-hsm/` (`AzureManagedHsmModule.forRoot()`, `AzureManagedHsmService`). Disabled by default; Azure SDK clients are lazy.
+Dedicated Nest module: `apps/app/src/azure-managed-hsm/` (`AzureManagedHsmModule.forRoot()`, `AzureManagedHsmService`). Disabled by default. Azure SDK packages load only when an enabled call constructs a real client.
 
 `SIGNING_KEY_PATH` / vault wrapping secret: still required for software keys and for `authProof` encryption. HSM private keys do not use it.
 

@@ -1,6 +1,6 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
-import { SecretService } from "./secret.service";
+import { SecretService } from "../key-services/secret.service";
 import { SOFTWARE_ATTESTATION_CERT_CN } from "./software-attestation-certificate";
 import {
   SOFTWARE_KEY_ATTESTATION_VERSION,

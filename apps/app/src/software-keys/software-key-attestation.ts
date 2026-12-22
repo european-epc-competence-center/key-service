@@ -6,8 +6,8 @@ import {
   KeyException,
   UnsupportedException,
 } from "../types/custom-exceptions";
-import { AzureManagedHsmAttestationEvidence } from "../azure-managed-hsm";
-import { SecretService } from "./secret.service";
+import { KeyAttestationEvidence } from "../key-backends/key-backend.types";
+import { SecretService } from "../key-services/secret.service";
 import {
   attestationKeyFromSeed,
   InvalidAttestationSeedError,
@@ -83,7 +83,7 @@ export class SoftwareKeyAttestationService {
 
   async attest(
     input: SoftwareKeyAttestationInput
-  ): Promise<AzureManagedHsmAttestationEvidence> {
+  ): Promise<KeyAttestationEvidence> {
     const publicKey = await publicKeyFromMultibase(
       input.kid,
       input.signatureType,
