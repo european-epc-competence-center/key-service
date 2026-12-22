@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { AppModule } from "./../src/app.module";
+import { configureApp } from "./../src/configure-app";
 
 describe("AppController (e2e)", () => {
   let app: INestApplication;
@@ -11,7 +12,8 @@ describe("AppController (e2e)", () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    app = moduleFixture.createNestApplication({ bodyParser: false });
+    configureApp(app);
     await app.init();
   });
 
@@ -21,6 +23,14 @@ describe("AppController (e2e)", () => {
 
   it("GET /health", () => {
     return request(app.getHttpServer()).get("/health").expect(200);
+  });
+
+  it("sets security headers and hides the Express fingerprint", async () => {
+    const response = await request(app.getHttpServer()).get("/health").expect(200);
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["x-powered-by"]).toBeUndefined();
+    expect(response.headers["content-security-policy"]).toContain("default-src 'none'");
   });
 
   it("POST /export then POST /import stores the key under new secrets", async () => {

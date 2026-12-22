@@ -21,7 +21,7 @@ describe("resolveContextCacheDirs", () => {
   it("defaults to cwd/contexts and optional inject dir when present", () => {
     const dirs = resolveContextCacheDirs(
       "/app",
-      undefined,
+      "",
       "/contexts",
       (p) => p === "/contexts"
     );
@@ -31,7 +31,7 @@ describe("resolveContextCacheDirs", () => {
   it("omits inject dir when it does not exist", () => {
     const dirs = resolveContextCacheDirs(
       "/app",
-      undefined,
+      "",
       "/contexts",
       () => false
     );
@@ -147,7 +147,9 @@ describe("JsonLdContextCache", () => {
   });
 
   it("loads the repo bundled contexts directory", () => {
-    const bundled = path.resolve(process.cwd(), "contexts");
+    const bundled =
+      process.env.JSONLD_CONTEXT_DIRS?.split(path.delimiter)[0] ??
+      path.resolve(process.cwd(), "contexts");
     if (!fs.existsSync(path.join(bundled, "manifest.json"))) {
       return; // skip if cwd is unexpected
     }

@@ -41,7 +41,7 @@ Comprehensive E2E test suite with 20+ validation test cases:
 Added global ValidationPipe with security configuration (still used for non-union params).
 
 #### `apps/app/src/pipes/request-body-validation.pipe.ts`
-**Required for encrypted-payload unions:** `@Body() x: PlainDto | EncryptedPayloadDto` erases to `Object` at runtime, so the global ValidationPipe skips validation. Parameter pipe validates `EncryptedPayloadDto` when `encryptedData` is present, otherwise the plain DTO.
+**Required for encrypted-payload unions:** `@Body() x: PlainDto | EncryptedPayloadDto` erases to `Object` at runtime, so the global ValidationPipe skips validation. Parameter pipe validates `EncryptedPayloadDto` when `encryptedData` is present, otherwise the plain DTO. Shared rules live in `validate-request-dto.ts`. After decryption, `AppService.decryptAndValidate` runs the same DTO checks on the inner payload.
 
 #### `apps/app/src/app.controller.ts`
 - Updated imports to use DTOs instead of interfaces

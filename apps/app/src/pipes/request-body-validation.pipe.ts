@@ -1,32 +1,11 @@
 import {
   ArgumentMetadata,
-  BadRequestException,
   Injectable,
   PipeTransform,
   Type,
 } from "@nestjs/common";
-import { plainToInstance } from "class-transformer";
-import { validate, ValidationError } from "class-validator";
 import { EncryptedPayloadDto } from "../types/encrypted-payload.dto";
-
-const VALIDATION_OPTIONS = {
-  whitelist: true,
-  forbidNonWhitelisted: true,
-  stopAtFirstError: false,
-};
-
-function flattenErrors(errors: ValidationError[]): string[] {
-  const messages: string[] = [];
-  for (const error of errors) {
-    if (error.constraints) {
-      messages.push(...Object.values(error.constraints));
-    }
-    if (error.children?.length) {
-      messages.push(...flattenErrors(error.children));
-    }
-  }
-  return messages;
-}
+import { validateRequestDto } from "./validate-request-dto";
 
 /**
  * Validates request bodies when the controller parameter type is a TypeScript union
@@ -35,7 +14,8 @@ function flattenErrors(errors: ValidationError[]): string[] {
  * be skipped without this pipe.
  *
  * Encrypted requests (`encryptedData`) are validated as {@link EncryptedPayloadDto};
- * otherwise the provided plain DTO class is used.
+ * otherwise the provided plain DTO class is used. After decryption, AppService
+ * validates the inner payload against the plain DTO.
  */
 @Injectable()
 export class RequestBodyValidationPipe implements PipeTransform {
@@ -52,17 +32,6 @@ export class RequestBodyValidationPipe implements PipeTransform {
       Object.prototype.hasOwnProperty.call(value, "encryptedData");
 
     const metatype = isEncrypted ? EncryptedPayloadDto : this.dto;
-    const object = plainToInstance(metatype, value ?? {});
-    const errors = await validate(object as object, VALIDATION_OPTIONS);
-
-    if (errors.length > 0) {
-      throw new BadRequestException({
-        message: flattenErrors(errors),
-        error: "Bad Request",
-        statusCode: 400,
-      });
-    }
-
-    return object as object;
+    return validateRequestDto(metatype, value);
   }
 }

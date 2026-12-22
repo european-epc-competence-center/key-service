@@ -30,7 +30,7 @@ AppModule
 
 - Bundled: `contexts/` → `/app/contexts` in image (`manifest.json` URL→file); nested packs with their own manifest (e.g. `contexts/gs1/`) load automatically
 - Inject: mount at `/contexts` or set `JSONLD_CONTEXT_DIRS`; later dirs override same URL
-- Loader order: FS cache → in-memory TTL → HTTP/IPFS fetch
+- Loader order: FS cache → in-memory TTL → public HTTPS/IPFS fetch (`safe-remote-document.ts`)
 - Code: `jsonld-context-cache.ts`, `document-loader.service.ts`; ops: `contexts/README.md`
 
 ### Key backends
@@ -71,6 +71,7 @@ AppModule
 - **Service-layer decryption** (in `AppService`) for enhanced security
   - Detects requests with `encryptedData` field
   - Decrypts payload after controller, in the service layer
+  - Re-validates the decrypted object against the endpoint DTO
   - Keeps decrypted secrets isolated from request pipeline (reduces logging exposure risk)
   - Controllers pass raw request body to service methods
 
@@ -136,7 +137,7 @@ Both signing services follow the same architectural pattern:
 
 ## Error Handling
 
-### Global Exception Filter (`apps/aprs/global-exception.filter.ts`)
+### Global Exception Filter (`apps/app/src/filters/global-exception.filter.ts`)
 - Structured error responses
 - HTTP status code mapping
-- Security-focused error sanitization
+- 4xx keeps the HttpException message; 5xx returns `Internal server error` and logs the real error

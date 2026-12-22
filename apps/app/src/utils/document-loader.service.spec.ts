@@ -1,8 +1,15 @@
+import { lookup } from "dns/promises";
 import { DocumentLoaderService } from "./document-loader.service";
 import { JsonLdContextCache } from "./jsonld-context-cache";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+
+jest.mock("dns/promises", () => ({
+  lookup: jest.fn(),
+}));
+
+const lookupMock = lookup as jest.MockedFunction<typeof lookup>;
 
 describe("DocumentLoaderService", () => {
   let tempDir: string;
@@ -22,12 +29,14 @@ describe("DocumentLoaderService", () => {
       JSON.stringify({ "@context": { static: "https://example.com#" } })
     );
     JsonLdContextCache.load([tempDir]);
+    lookupMock.mockResolvedValue([{ address: "1.1.1.1", family: 4 }] as never);
   });
 
   afterEach(() => {
     JsonLdContextCache.reset();
     fs.rmSync(tempDir, { recursive: true, force: true });
     global.fetch = originalFetch;
+    jest.clearAllMocks();
   });
 
   it("resolves persistent contexts without fetching", async () => {
@@ -47,13 +56,32 @@ describe("DocumentLoaderService", () => {
   it("fetches unknown contexts when not in the persistent cache", async () => {
     const remoteDoc = { "@context": { remote: "https://remote.example#" } };
     global.fetch = jest.fn().mockResolvedValue({
-      json: async () => remoteDoc,
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      arrayBuffer: async () => Buffer.from(JSON.stringify(remoteDoc)),
     }) as unknown as typeof fetch;
 
     const loader = await DocumentLoaderService.getDocumentLoader();
     const result = await loader("https://remote.example/ctx");
 
     expect(result.document).toEqual(remoteDoc);
-    expect(global.fetch).toHaveBeenCalledWith("https://remote.example/ctx");
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.any(URL),
+      expect.objectContaining({ redirect: "manual" })
+    );
+  });
+
+  it("does not fetch HTTP or loopback context URLs", async () => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const loader = await DocumentLoaderService.getDocumentLoader();
+    const httpResult = await loader("http://remote.example/ctx");
+    const localResult = await loader("https://127.0.0.1/ctx");
+
+    expect(httpResult.document).toBeUndefined();
+    expect(localResult.document).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

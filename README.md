@@ -162,8 +162,8 @@ SIGNING_KEY_PATH=/run/secrets/signing-key  # Path to signing key file
 
 ```env
 # CORS Configuration
-CORS_ENABLED=true             # Enable/disable CORS (default: true)
-CORS_ORIGINS=https://example.com,https://app.example.com  # Allowed origins (comma-separated, default: all)
+CORS_ENABLED=true             # Enable/disable CORS (default: false)
+CORS_ORIGINS=https://example.com,https://app.example.com  # Required when CORS is enabled; wildcards are rejected
 CORS_METHODS=GET,POST,PUT,DELETE  # Allowed methods (default: GET,HEAD,PUT,PATCH,POST,DELETE)
 CORS_CREDENTIALS=false        # Allow credentials (default: false)
 CORS_MAX_AGE=86400           # Preflight cache duration in seconds (default: 86400)

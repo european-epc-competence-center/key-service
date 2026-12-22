@@ -35,6 +35,15 @@ process.env.DB_PASSWORD = testDbPassword;
 process.env.DB_NAME = testDbName;
 process.env.DB_SSL = process.env.DB_SSL || "false";
 
+// Jest rootDir is apps/app, so the default `<cwd>/contexts` lookup misses the
+// repo cache. Point tests at the bundled contexts unless a suite overrides this.
+if (!process.env.JSONLD_CONTEXT_DIRS) {
+  const repoContexts = path.resolve(__dirname, "../../../contexts");
+  if (fs.existsSync(repoContexts)) {
+    process.env.JSONLD_CONTEXT_DIRS = repoContexts;
+  }
+}
+
 // E2E tests bootstrap AppModule without mocking fs — provide a temporary signing key.
 if (!process.env.SIGNING_KEY_PATH) {
   const signingKeyPath = path.join(

@@ -111,8 +111,13 @@ export class SignRequestDto extends KeyRequestDto {
   @IsOptional()
   @IsNotEmpty({ message: "Public identifier cannot be empty" })
   @IsString({ message: "Public identifier must be a string" })
+  @MinLength(1, { message: "Public identifier must be at least 1 character" })
   @MaxLength(MAX_IDENTIFIER_LENGTH, {
     message: `Public identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
+  })
+  @Matches(IDENTIFIER_PATTERN, {
+    message:
+      "Public identifier must contain only alphanumeric characters, hyphens, underscores, colons, periods, and hash marks",
   })
   publicIdentifier?: string;
 

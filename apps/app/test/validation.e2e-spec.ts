@@ -1,7 +1,8 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { AppModule } from "./../src/app.module";
+import { configureApp } from "./../src/configure-app";
 
 describe("Input Validation (e2e)", () => {
   let app: INestApplication;
@@ -11,23 +12,8 @@ describe("Input Validation (e2e)", () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
-    
-    // Apply the same global validation pipe as in main.ts
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-        disableErrorMessages: false,
-        validationError: {
-          target: false,
-          value: false,
-        },
-        stopAtFirstError: false,
-      })
-    );
-    
+    app = moduleFixture.createNestApplication({ bodyParser: false });
+    configureApp(app);
     await app.init();
   });
 

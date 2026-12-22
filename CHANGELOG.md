@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Return a generic `Internal server error` for HTTP 5xx responses so driver messages, file paths, and stack traces stay in server logs
+- Enable Helmet security headers, hide `X-Powered-By`, and cap JSON bodies at 256kb
+- Require an explicit `CORS_ORIGINS` allowlist when `CORS_ENABLED=true`; reject wildcard origins
+- Re-validate decrypted request payloads against the endpoint DTO so encrypted bodies cannot skip input checks
+- Restrict JSON-LD context fetches to public HTTPS hosts, re-check redirect targets, and bound response size and time
+- Listen on `PORT` (Helm and Docker already set this) instead of the unused lowercase `port` variable
+
+### Fixed
+- Duplicate key generation now returns HTTP 409 instead of an unhandled 500
+- `publicIdentifier` uses the same character allowlist as `identifier`
+
 ### Changed
+- Upgrade TypeScript from 5.9.3 to 6.0.3, the latest release that Nest CLI 11 and ts-jest can compile with. TypeScript 7.1.2 is npm `latest` but does not expose the compiler API those tools need. `tsconfig` now uses `moduleResolution: bundler`, explicit `rootDir` / `types`, and the migration compile step passes `--ignoreConfig --types node`
 - Azure Managed HSM and Google Cloud HSM SDKs load only when an enabled backend constructs a real client. Software-only processes no longer import `@azure/identity`, `@azure/keyvault-keys`, or `@google-cloud/kms` at startup. Adapter modules stay registered so cached HSM attestation still works
 - Software key custody is a Nest module (`apps/app/src/software-keys/`) that implements the shared `KeyBackend` interface with Azure Managed HSM and Google Cloud HSM. `KeyService` selects backends through `KeyBackendRegistry`. HTTP, storage, Helm, and attestation JSON are unchanged
 

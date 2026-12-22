@@ -6,7 +6,7 @@
     "node": ">=24.22.3"
   },
   "scripts": {
-    "build": "nest build && tsc migrations/*.ts --outDir dist --target es2020 --module commonjs --esModuleInterop --experimentalDecorators --emitDecoratorMetadata --skipLibCheck",
+    "build": "nest build && tsc migrations/*.ts --ignoreConfig --outDir dist --target es2020 --module commonjs --esModuleInterop --experimentalDecorators --emitDecoratorMetadata --skipLibCheck --types node",
     "docker:signing-key": "bash scripts/ensure-signing-key.sh",
     "docker:certs": "bash scripts/generate-postgres-tls-certs.sh",
     "docker:up": "npm run docker:certs && npm run docker:signing-key && docker compose -f docker/docker-compose.yml up -d",
@@ -63,6 +63,7 @@
     "@nestjs/typeorm": "^11.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "helmet": "^8.3.1",
     "jose": "^6.2.18",
     "jsonld-signatures": "^11.6.0",
     "node-cache": "^5.1.2",
@@ -84,7 +85,7 @@
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3"
+    "typescript": "^6.0.3"
   },
   "overrides": {
     "undici@5": ">=6.29.1 <7.0.0",

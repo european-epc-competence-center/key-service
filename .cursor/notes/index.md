@@ -4,7 +4,7 @@
 
 The Key Service is a NestJS-based API for signing verifiable credentials using multiple signature formats (JWT, Data Integrity, SD-JWT). It provides secure key management, credential signing, and public key retrieval capabilities.
 
-**Current Version**: v2.7.0  
+**Current Version**: v3.0.4  
 **License**: AGPL-3.0 (GNU Affero General Public License v3.0)  
 **Author**: Christian Fries  
 **Technology Stack**: NestJS, TypeScript, PostgreSQL, Docker  
@@ -17,6 +17,7 @@ key-service/
 ├── apps/app/                    # Main NestJS application
 │   ├── src/
 │   │   ├── config/             # Configuration files (CORS, DB, failed attempts)
+│   │   ├── configure-app.ts    # Helmet, body limit, CORS, validation, exception filter
 │   │   ├── filters/            # Global exception handling
 │   │   ├── health/             # Health check endpoints
 │   │   ├── key-backends/       # Shared KeyBackend interface + registry
@@ -61,7 +62,7 @@ key-service/
 7. **JwtSigningService** - JWT-VC signing implementation
 8. **DataIntegritySigningService** - Data Integrity proof signing
 9. **FailedAttemptsCacheService** - Security rate limiting
-10. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ network fallback)
+10. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ public HTTPS fallback)
 
 ### Database
 
@@ -161,7 +162,8 @@ npm run build
 - `apps/app/src/app.module.ts` - Main application module
 - `apps/app/src/key-backends/` - Shared `KeyBackend` interface and registry
 - `apps/app/src/software-keys/` - Software custody module
-- `apps/app/src/main.ts` - Application bootstrap with input validation
+- `apps/app/src/main.ts` - Application bootstrap
+- `apps/app/src/configure-app.ts` - Helmet, body-size limit, CORS, validation, exception filter
 - `apps/app/src/app.controller.ts` - API endpoints (VC/VP signing, key generation)
 - `apps/app/src/types/request.dto.ts` - Request DTOs with validation decorators
 - `apps/app/src/types/` - Core type definitions

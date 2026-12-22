@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { EncryptedKey } from "./entities/encrypted-key.entity";
@@ -262,7 +262,9 @@ export class KeyStorageService {
       where: { identifier: hashedIdentifier, keyType },
     });
     if (existingKey) {
-      throw new Error(`Key with identifier ${identifier} already exists`);
+      throw new ConflictException(
+        `Key with identifier ${identifier} already exists`
+      );
     }
   }
 }

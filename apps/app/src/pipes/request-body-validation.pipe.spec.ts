@@ -109,5 +109,18 @@ describe("RequestBodyValidationPipe", () => {
         )
       ).rejects.toMatchObject({ response: { statusCode: 400 } });
     });
+
+    it("rejects a publicIdentifier with characters outside the identifier pattern", async () => {
+      await expect(
+        signPipe.transform(
+          {
+            secrets: ["secret1"],
+            identifier: "stored-key",
+            publicIdentifier: "did:web:example.com#key 1",
+          },
+          bodyMeta
+        )
+      ).rejects.toMatchObject({ response: { statusCode: 400 } });
+    });
   });
 });

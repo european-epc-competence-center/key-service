@@ -186,7 +186,7 @@ CORS_MAX_AGE=86400
 ```
 
 ### Security Considerations
-- **Production**: Always set specific `CORS_ORIGINS`
+- **Production**: CORS stays off unless a browser client needs it; if enabled, set explicit `CORS_ORIGINS`
 - **Secrets**: Use proper secret management for `SIGNING_KEY_PATH`
 - **Database transport**: Plain TCP by default (`DB_SSL=false`); TLS and mTLS are separate opt-in flags via `DB_SSL=true`, `DB_SSL_MODE`, optional `DB_SSL_CERT`/`DB_SSL_KEY`, or Helm `database.ssl.enabled` / `database.ssl.mtls.enabled` (see `helm/values.yaml` and `.cursor/plans/postgresql-mtls.md`)
 
