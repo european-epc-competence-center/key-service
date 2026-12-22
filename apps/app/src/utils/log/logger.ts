@@ -49,23 +49,9 @@ const logger = {
       console.info(formatMessage("info", message, meta));
     }
   },
-  http: (message: string, meta?: any) => {
-    if (shouldLog("http")) {
-      console.log(formatMessage("http", message, meta));
-    }
-  },
   debug: (message: string, meta?: any) => {
     if (shouldLog("debug")) {
       console.debug(formatMessage("debug", message, meta));
-    }
-  },
-};
-
-// Create a stream object with a 'write' function that will be used by Morgan
-export const stream = {
-  write: (message: string) => {
-    if (shouldLog("http")) {
-      console.log(formatMessage("http", message.trim()));
     }
   },
 };
@@ -84,12 +70,4 @@ export const logWarn = (message: string, meta?: any) => {
 
 export const logInfo = (message: string, meta?: any) => {
   logger.info(message, meta);
-};
-
-export const logHttp = (message: string, meta?: any) => {
-  logger.http(message, meta);
-};
-
-export const logDebug = (message: string, meta?: any) => {
-  logger.debug(message, meta);
 };

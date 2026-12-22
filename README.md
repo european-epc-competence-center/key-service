@@ -162,8 +162,8 @@ SIGNING_KEY_PATH=/run/secrets/signing-key  # Path to signing key file
 
 ```env
 # CORS Configuration
-CORS_ENABLED=true             # Enable/disable CORS (default: true)
-CORS_ORIGINS=https://example.com,https://app.example.com  # Allowed origins (comma-separated, default: all)
+CORS_ENABLED=true             # Enable/disable CORS (default: false)
+CORS_ORIGINS=https://example.com,https://app.example.com  # Required when CORS is enabled; wildcards are rejected
 CORS_METHODS=GET,POST,PUT,DELETE  # Allowed methods (default: GET,HEAD,PUT,PATCH,POST,DELETE)
 CORS_CREDENTIALS=false        # Allow credentials (default: false)
 CORS_MAX_AGE=86400           # Preflight cache duration in seconds (default: 86400)
@@ -175,11 +175,31 @@ PBKDF2_ITERATIONS=100000     # PBKDF2 iterations for key derivation (default: 10
 # Colon-separated dirs with manifest.json + *.jsonld (see contexts/README.md).
 # Image default: /app/contexts:/contexts — bundled contexts never need network fetch.
 # JSONLD_CONTEXT_DIRS=/app/contexts:/contexts
+# Fetch unknown @context URLs over HTTPS/IPFS (default: true). Set false for filesystem cache only.
+# JSONLD_FETCH_EXTERNAL_CONTEXTS=true
+
+# Key custody backend for POST /generate (default: software)
+# KEY_BACKEND=software
+# KEY_BACKEND=azure-managed-hsm
+# KEY_BACKEND=google-cloud-hsm
+# Only one backend may be active. An enabled HSM requires KEY_BACKEND to match.
+
+# Software key attestation (lab). Default off. When true, POST /export is refused.
+# SOFTWARE_KEY_ATTESTATION_ENABLED=true
+
+# Google Cloud HSM (Cloud KMS). Enabled when project, location, and key ring are set.
+# GOOGLE_CLOUD_HSM_ENABLED=true
+# GOOGLE_CLOUD_HSM_PROJECT_ID=my-project-1
+# GOOGLE_CLOUD_HSM_LOCATION=europe-west3
+# GOOGLE_CLOUD_HSM_KEY_RING=key-service
+# GOOGLE_CLOUD_HSM_KEY_PREFIX=ks-
+# GOOGLE_CLOUD_HSM_PROTECTION_LEVEL=hsm
+# GOOGLE_APPLICATION_CREDENTIALS=/path/to/adc.json
 ```
 
 ### JSON-LD context cache
 
-Data Integrity signing resolves `@context` URLs via a filesystem cache shipped in the image (`contexts/`). Mount additional contexts at `/contexts` (or set `JSONLD_CONTEXT_DIRS`) so custom vocabularies do not require outbound fetches. See [`contexts/README.md`](contexts/README.md).
+Data Integrity signing resolves `@context` URLs via a filesystem cache shipped in the image (`contexts/`). Mount additional contexts at `/contexts` (or set `JSONLD_CONTEXT_DIRS`) so custom vocabularies do not require outbound fetches. Unknown URLs are fetched over public HTTPS/IPFS by default; set `JSONLD_FETCH_EXTERNAL_CONTEXTS=false` to require the filesystem cache only. See [`contexts/README.md`](contexts/README.md).
 
 ### Production Recommendations
 

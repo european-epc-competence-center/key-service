@@ -79,6 +79,52 @@ spec:
             - name: REQUEST_ENCRYPTION_ENABLED
               value: "false"
             {{- end }}
+            - name: AZURE_MANAGED_HSM_ENABLED
+              value: {{ .Values.keyService.azureManagedHsm.enabled | quote }}
+            {{- if .Values.keyService.azureManagedHsm.url }}
+            - name: AZURE_MANAGED_HSM_URL
+              value: {{ .Values.keyService.azureManagedHsm.url | quote }}
+            {{- end }}
+            {{- if .Values.keyService.azureManagedHsm.keyPrefix }}
+            - name: AZURE_MANAGED_HSM_KEY_PREFIX
+              value: {{ .Values.keyService.azureManagedHsm.keyPrefix | quote }}
+            {{- end }}
+            {{- if and .Values.keyService.azureManagedHsm.workloadIdentity.enabled .Values.keyService.azureManagedHsm.workloadIdentity.clientId }}
+            - name: AZURE_CLIENT_ID
+              value: {{ .Values.keyService.azureManagedHsm.workloadIdentity.clientId | quote }}
+            {{- end }}
+            - name: JSONLD_FETCH_EXTERNAL_CONTEXTS
+              value: {{ .Values.keyService.jsonLdFetchExternalContexts | quote }}
+            - name: KEY_BACKEND
+              value: {{ .Values.keyService.keyBackend | default "software" | quote }}
+            - name: SOFTWARE_KEY_ATTESTATION_ENABLED
+              value: {{ .Values.keyService.softwareKeyAttestation.enabled | default false | quote }}
+            - name: GOOGLE_CLOUD_HSM_ENABLED
+              value: {{ .Values.keyService.googleCloudHsm.enabled | quote }}
+            {{- if .Values.keyService.googleCloudHsm.projectId }}
+            - name: GOOGLE_CLOUD_HSM_PROJECT_ID
+              value: {{ .Values.keyService.googleCloudHsm.projectId | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.location }}
+            - name: GOOGLE_CLOUD_HSM_LOCATION
+              value: {{ .Values.keyService.googleCloudHsm.location | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.keyRing }}
+            - name: GOOGLE_CLOUD_HSM_KEY_RING
+              value: {{ .Values.keyService.googleCloudHsm.keyRing | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.keyPrefix }}
+            - name: GOOGLE_CLOUD_HSM_KEY_PREFIX
+              value: {{ .Values.keyService.googleCloudHsm.keyPrefix | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.protectionLevel }}
+            - name: GOOGLE_CLOUD_HSM_PROTECTION_LEVEL
+              value: {{ .Values.keyService.googleCloudHsm.protectionLevel | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.singleTenantInstance }}
+            - name: GOOGLE_CLOUD_HSM_SINGLE_TENANT_INSTANCE
+              value: {{ .Values.keyService.googleCloudHsm.singleTenantInstance | quote }}
+            {{- end }}
           volumeMounts:
             - name: signing-key
               mountPath: /run/secrets/signing-key

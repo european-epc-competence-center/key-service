@@ -80,6 +80,47 @@ keyService:
     mountPath: /contexts
     existingConfigMap: ""
 
+  # Fetch unknown JSON-LD @context URLs over HTTPS/IPFS. Default allowed.
+  # Set false to require the filesystem cache only (bundled + extraContexts).
+  jsonLdFetchExternalContexts: true
+
+  # Azure Key Vault Managed HSM (optional device custody).
+  # Disabled by default. When enabled, keys are created as EC-HSM / RSA-HSM;
+  # private material never leaves the HSM. Prefer AKS workload identity.
+  # See docs/azure-managed-hsm-integration.md and .cursor/notes/azure-managed-hsm.md
+  azureManagedHsm:
+    enabled: false
+    # https://{name}.managedhsm.azure.net
+    url: ""
+    keyPrefix: ""
+    # Optional: set azure.workload.identity/use: "true" on the pod via
+    # workloadIdentity.enabled and serviceAccount annotations below.
+    workloadIdentity:
+      enabled: false
+      clientId: ""
+
+  # Default generate backend: software | azure-managed-hsm | google-cloud-hsm
+  # Only one backend may be active. Enabling an HSM requires KEY_BACKEND to match.
+  keyBackend: software
+
+  # Lab software attestation for software keys. Default off.
+  # When true, POST /export is refused.
+  softwareKeyAttestation:
+    enabled: false
+
+  # Google Cloud HSM via Cloud KMS (optional device custody).
+  # Disabled by default. Keys use protectionLevel HSM (or HSM_SINGLE_TENANT).
+  # Auth: GKE workload identity / GOOGLE_APPLICATION_CREDENTIALS.
+  googleCloudHsm:
+    enabled: false
+    projectId: ""
+    location: ""
+    keyRing: ""
+    keyPrefix: ""
+    # hsm | hsm-single-tenant
+    protectionLevel: hsm
+    singleTenantInstance: ""
+
   # Signing key configuration
   # ⚠️ WARNING: Auto-generated signing key is ONLY for dev/test!
   # For PRODUCTION: Use HashiCorp Vault to mount the signing key

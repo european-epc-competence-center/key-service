@@ -3,15 +3,14 @@ import { KeyService } from "../key-services/key.service";
 import { DocumentLoaderService } from "../utils/document-loader.service";
 import {
   VerifiableCredential,
-  Issuer,
   VerifiablePresentation,
 } from "../types/verifiable-credential.types";
 // @ts-ignore
 import { DataIntegrityProof } from "@digitalbazaar/data-integrity";
 // @ts-ignore
-import {cryptosuite as eddsaRdfc2022CryptoSuite} from "@digitalbazaar/eddsa-rdfc-2022-cryptosuite";
+import { cryptosuite as eddsaRdfc2022CryptoSuite } from "@digitalbazaar/eddsa-rdfc-2022-cryptosuite";
 // @ts-ignore
-import {cryptosuite as ecdsaRdfc2019CryptoSuite} from "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite";
+import { cryptosuite as ecdsaRdfc2019CryptoSuite } from "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite";
 // @ts-ignore
 import { issue, signPresentation as vcSignPresentation } from "@digitalbazaar/vc";
 
@@ -22,7 +21,16 @@ import {
   UnsupportedException,
 } from "../types/custom-exceptions";
 // @ts-ignore
-import {cryptosuite as rsaRdfc2025CryptoSuite} from "@eecc/rsa-rdfc-2025-cryptosuite";
+import { cryptosuite as rsaRdfc2025CryptoSuite } from "@eecc/rsa-rdfc-2025-cryptosuite";
+import { KeyPair } from "../types/keypair.types";
+import { controllerFromId } from "../utils/key-id";
+import { applyCredentialIssuer } from "./credential-issuer";
+
+const CRYPTOSUITE_BY_SIGNATURE_TYPE = {
+  [SignatureType.ED25519_2020]: eddsaRdfc2022CryptoSuite,
+  [SignatureType.ES256]: ecdsaRdfc2019CryptoSuite,
+  [SignatureType.PS256]: rsaRdfc2025CryptoSuite,
+} as const;
 
 @Injectable()
 export class DataIntegritySigningService {
@@ -42,44 +50,19 @@ export class DataIntegritySigningService {
     secrets: string[],
     publicIdentifier?: string,
   ): Promise<VerifiableCredential> {
-
     const keyPair = await this.keyService.getKeyPair(
       identifier,
       secrets,
       publicIdentifier
     );
-
-    let suite;
-    if (keyPair.signatureType === SignatureType.ED25519_2020) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: eddsaRdfc2022CryptoSuite
-      });
-    } else if (keyPair.signatureType === SignatureType.ES256) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: ecdsaRdfc2019CryptoSuite
-      });
-    } else if (keyPair.signatureType === SignatureType.PS256) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: rsaRdfc2025CryptoSuite
-      });
-    } else {
-      throw new UnsupportedException(
-        `Signature type ${keyPair.signatureType} is not supported for data integrity proof`
-      );
-    }
-
-    if (!credential.issuer || typeof credential.issuer === "string") {
-      credential.issuer = keyPair.id?.split("#")[0] as Issuer;
-    } else {
-      credential.issuer.id = keyPair.id?.split("#")[0] as string;
-    }
+    const suite = await this.createSuite(keyPair);
+    applyCredentialIssuer(credential, keyPair.id);
 
     const documentLoader = await DocumentLoaderService.getDocumentLoader();
     try {
       return await issue({ credential, suite, documentLoader });
     } catch (error: unknown) {
-      logSigningError(error);
-      throw new SigningException(formatSigningError(error));
+      throw this.signingFailure(error);
     }
   }
 
@@ -103,34 +86,17 @@ export class DataIntegritySigningService {
     validUntil?: string,
     publicIdentifier?: string,
   ): Promise<VerifiablePresentation> {
-
     const keyPair = await this.keyService.getKeyPair(
       identifier,
       secrets,
       publicIdentifier
     );
-    
-    let suite;
-    if (keyPair.signatureType === SignatureType.ED25519_2020) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: eddsaRdfc2022CryptoSuite
-      });
-    } else if (keyPair.signatureType === SignatureType.ES256) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: ecdsaRdfc2019CryptoSuite
-      });
-    } else if (keyPair.signatureType === SignatureType.PS256) {
-      suite = new DataIntegrityProof({
-        signer: keyPair.signer(), cryptosuite: rsaRdfc2025CryptoSuite
-      });
-    } else {
-      throw new UnsupportedException(
-        `Signature type ${keyPair.signatureType} is not supported for data integrity proof`
-      );
-    }
+    const suite = await this.createSuite(keyPair);
 
     if (!presentation.holder) {
-      presentation.holder = keyPair.id?.split("#")[0] as string;
+      presentation.holder = (
+        keyPair.id ? controllerFromId(keyPair.id) : undefined
+      ) as string;
     }
 
     // Request-level `validUntil` overwrites whatever is on the presentation object
@@ -140,12 +106,36 @@ export class DataIntegritySigningService {
 
     const documentLoader = await DocumentLoaderService.getDocumentLoader();
     try {
-        return await vcSignPresentation({ presentation, suite, documentLoader, challenge, domain });
+      return await vcSignPresentation({
+        presentation,
+        suite,
+        documentLoader,
+        challenge,
+        domain,
+      });
     } catch (error: unknown) {
-      logSigningError(error);
-      throw new SigningException(formatSigningError(error));
+      throw this.signingFailure(error);
     }
   }
+
+  private async createSuite(keyPair: KeyPair) {
+    const cryptosuite =
+      CRYPTOSUITE_BY_SIGNATURE_TYPE[
+        keyPair.signatureType as keyof typeof CRYPTOSUITE_BY_SIGNATURE_TYPE
+      ];
+    if (!cryptosuite) {
+      throw new UnsupportedException(
+        `Signature type ${keyPair.signatureType} is not supported for data integrity proof`
+      );
+    }
+    return new DataIntegrityProof({
+      signer: keyPair.signer(),
+      cryptosuite,
+    });
+  }
+
+  private signingFailure(error: unknown): SigningException {
+    logSigningError(error);
+    return new SigningException(formatSigningError(error));
+  }
 }
-
-

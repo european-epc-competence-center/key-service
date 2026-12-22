@@ -1,7 +1,13 @@
 // @ts-ignore: No types for 'jsonld-signatures'
 import jsonldSignatures from "jsonld-signatures";
 import NodeCache from "node-cache";
+import { isJsonLdExternalContextFetchEnabled } from "../config/jsonld-context.config";
 import { JsonLdContextCache } from "./jsonld-context-cache";
+import {
+  fetchSafeIpfsJson,
+  fetchSafeRemoteJson,
+} from "./safe-remote-document";
+import { logWarn } from "./log/logger";
 
 const IPFS_GATEWAYS = [
   "https://ipfs.io",
@@ -17,10 +23,13 @@ export class DocumentLoaderService {
    * Returns a JSON-LD document loader that resolves contexts in order:
    * 1. Persistent filesystem cache (bundled + injected) — no network
    * 2. In-memory TTL cache of previously fetched documents
-   * 3. HTTP / IPFS fetch (then stored in the in-memory cache)
+   * 3. HTTPS / IPFS fetch of a public host (then stored in the in-memory cache)
+   *
+   * Steps 2–3 run only when `JSONLD_FETCH_EXTERNAL_CONTEXTS` is allowed (default).
    */
   static async getDocumentLoader() {
     JsonLdContextCache.load();
+    const fetchExternal = isJsonLdExternalContextFetchEnabled();
 
     const documentLoader = jsonldSignatures.extendContextLoader(
       async (url: string) => {
@@ -34,31 +43,31 @@ export class DocumentLoaderService {
           };
         }
 
+        if (!fetchExternal) {
+          logWarn(
+            `JSON-LD document ${url} is not in the filesystem cache and external fetch is disabled`
+          );
+          return {
+            contextUrl: null,
+            documentUrl: url,
+            document: undefined,
+          };
+        }
+
         let document = runtimeCache.get(url);
 
         if (!document) {
-          console.warn(`Fetching document from ${url}`);
-          if (url.startsWith("ipfs://")) {
-            await Promise.any(
-              IPFS_GATEWAYS.map(async (gateway) => {
-                return await (
-                  await fetch(`${gateway}/ipfs/${url.split("ipfs://")[1]}`)
-                ).json();
-              })
-            )
-              .then((result: any) => {
-                document = result;
-              })
-              .catch((error: unknown) => {
-                console.log(error);
-              });
-          } else {
-            const fetchresult = await fetch(url);
-            document = await fetchresult.json();
+          logWarn(`Fetching JSON-LD document from ${url}`);
+          try {
+            document = url.startsWith("ipfs://")
+              ? await fetchSafeIpfsJson(url, IPFS_GATEWAYS)
+              : await fetchSafeRemoteJson(url);
+          } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : String(error);
+            logWarn(`Failed to fetch JSON-LD document from ${url}: ${message}`);
           }
           if (document) {
             runtimeCache.set(url, document);
-            console.warn(`Fetched document from ${url}: ${JSON.stringify(document)}`);
           }
         }
 

@@ -6,7 +6,7 @@ import { logInfo } from "../utils/log/logger";
 /**
  * PayloadEncryptionService
  * 
- * Simple AES-256-GCM encryption for request and response payloads.
+ * AES-256-GCM decryption for encrypted request payloads.
  * Uses a shared secret (256-bit key) for symmetric encryption.
  * 
  * Algorithm: AES-256-GCM (Galois/Counter Mode)
@@ -97,7 +97,7 @@ export class PayloadEncryptionService {
 
   /**
    * Decrypt encrypted data
-   * Used by the interceptor to decrypt incoming requests
+   * Used by AppService to decrypt incoming requests
    * 
    * @param encryptedData - Base64-encoded encrypted data from encrypt()
    * @returns Decrypted string

@@ -48,3 +48,13 @@ docker run -v ./my-contexts:/contexts:ro ...
 ```
 
 Helm: set `keyService.extraContexts` (ConfigMap or existing ConfigMap) — see `helm/README.md`.
+
+## External fetch
+
+Unknown `@context` URLs that are not in the filesystem cache are fetched over public HTTPS/IPFS by default. Disable that with:
+
+```bash
+JSONLD_FETCH_EXTERNAL_CONTEXTS=false
+```
+
+When fetch is disabled, signing fails for any context that is not bundled or injected. Helm: `keyService.jsonLdFetchExternalContexts` (default `true`).

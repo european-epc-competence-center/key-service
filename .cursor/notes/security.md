@@ -41,15 +41,15 @@ Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migratio
 
 ### CORS Security (`apps/app/src/config/cors.config.ts`)
 
-- Configurable origin restrictions
-- Environment-based CORS policies
-- Production security defaults
+- Disabled by default (service-to-service)
+- `CORS_ENABLED=true` requires `CORS_ORIGINS`; wildcard `*` is rejected
+- Shared HTTP hardening lives in `apps/app/src/configure-app.ts` (Helmet, 256kb JSON limit, CORS, exception filter, ValidationPipe)
 
 ### Input Validation
 
 **IMPLEMENTED**: Comprehensive input validation with class-validator
 
-- **Global ValidationPipe** in `apps/app/src/main.ts` with security settings:
+- **Global ValidationPipe** in `apps/app/src/configure-app.ts` with security settings:
   - `whitelist: true` - Strips properties without decorators
   - `forbidNonWhitelisted: true` - Rejects requests with extra properties
   - `transform: true` - Auto-transforms payloads to DTO instances
@@ -67,9 +67,10 @@ Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migratio
   - Required field validation with descriptive error messages
   
 - **Additional Validation**:
-  - Global exception filter for error sanitization
+  - Global exception filter for error sanitization; 5xx client messages are generic
   - Type-safe request validation using TypeScript enums
   - ParseEnumPipe for URL parameter validation
+  - After request decryption, `AppService` re-validates the inner payload with `validateRequestDto`
   
 - **Validation Tests**: `apps/app/test/validation.e2e-spec.ts`
 
@@ -102,15 +103,19 @@ Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migratio
 - Type-safe parameter validation
 - Global exception handling
 
+### Key attestation
+
+`POST /attestation` requires the same secret-gated `authorizeKeyAccess` as sign and export. Software attestation is opt-in (`SOFTWARE_KEY_ATTESTATION_ENABLED`). It is signed by a P-256 key derived from the mounted signing secret (`SIGNING_KEY_PATH`) with HKDF, not mixed with caller secrets. The certificate is self-signed (`EECC-SW-1`) and states that the key is software-held and not exportable. It is not hardware evidence and is not EUBW-conformant. When the flag is on, `POST /export` is refused. See `azure-managed-hsm.md`.
+
 ### Key export
 
-`POST /export` decrypts a stored key with the caller's secrets, then `KeyExportService` returns a compact JWE (`PBES2-HS512+A256KW`, `A256GCM`, `p2c` 210000, `cty` `application/eecc-key-export+json`). The protected header also carries `signatureType` and `keyType`, copied from the stored key so the file can be identified before the passphrase. The passphrase is the only secret on that blob; the vault secret is not mixed in, so another deployment can `POST /import` it. Decrypt rejects any other `alg`, `enc`, `cty`, or `p2c`. `POST /generate` and `POST /import` both return `{ verificationMethod, signatureType, keyType }` from the stored row. Code: `apps/app/src/key-services/key-export.service.ts`, `key.service.ts`.
+`POST /export` decrypts a stored key with the caller's secrets, then `KeyExportService` returns a compact JWE (`PBES2-HS512+A256KW`, `A256GCM`, `p2c` 210000, `cty` `application/eecc-key-export+json`). Export is refused for HSM keys and whenever software key attestation is enabled. The protected header also carries `signatureType` and `keyType`, copied from the stored key so the file can be identified before the passphrase. The passphrase is the only secret on that blob; the vault secret is not mixed in, so another deployment can `POST /import` it. Decrypt rejects any other `alg`, `enc`, `cty`, or `p2c`. `POST /generate` and `POST /import` both return `{ verificationMethod, signatureType, keyType }` from the stored row. Code: `apps/app/src/key-services/key-export.service.ts`, `key.service.ts`.
 
 ### Security Headers
 
-- Configurable CORS policies
-- Support for security-focused response headers
-- Environment-based security configuration
+- Helmet via `configureApp()` (`apps/app/src/configure-app.ts`): CSP `default-src 'none'`, `X-Frame-Options: DENY`, HSTS, nosniff, `X-Powered-By` removed
+- Helmet stays in place on NestJS 11. Nest 12.1 can set the same headers with `useSecurityHeaders()`, but this service keeps the `helmet` package
+- Configurable CORS policies with an explicit origin allowlist
 
 ## Threat Mitigation
 
@@ -125,7 +130,7 @@ Issued algorithms remain Ed25519, ES256 (P-256), and PS256. A potential migratio
 
 - Internal API for key operations
 - No direct external access to private keys
-- Potential for hardware security module integration
+- Azure Managed HSM backend plan: `docs/azure-managed-hsm-integration.md` (optional `KEY_BACKEND`; ES256/PS256; no private key export)
 
 ## Security Audit and Analysis
 
@@ -196,9 +201,9 @@ No install scripts on Digital Bazaar / jose / noble direct packages; pattern sca
 
 ### Runtime network in signing path
 
-`DocumentLoaderService` resolves `@context` URLs via `JsonLdContextCache` (bundled + injected filesystem dirs) before any fetch. Unknown URLs still `fetch` over HTTP/IPFS — residual SSRF / context-injection surface; prefer shipping or mounting contexts under `contexts/` / `/contexts` rather than open fetch.
+`DocumentLoaderService` resolves `@context` URLs via `JsonLdContextCache` (bundled + injected filesystem dirs) before any fetch. Unknown URLs go through `safe-remote-document.ts` when `JSONLD_FETCH_EXTERNAL_CONTEXTS` is allowed (default): HTTPS only, public DNS results, redirect targets re-checked, 256 KiB / 5s limits. Set the flag to `false` to refuse outbound context fetches. Prefer shipping or mounting contexts under `contexts/` / `/contexts`. Jest sets `JSONLD_CONTEXT_DIRS` to the repo `contexts/` because `rootDir` is `apps/app`.
 
 ### Request body validation
 
-`@Body() x: PlainDto | EncryptedPayloadDto` makes Nest’s global `ValidationPipe` skip validation (union → runtime `Object`). Use `RequestBodyValidationPipe` on those endpoints (`apps/app/src/pipes/request-body-validation.pipe.ts`). See `input-validation-implementation.md`.
+`@Body() x: PlainDto | EncryptedPayloadDto` makes Nest’s global `ValidationPipe` skip validation (union → runtime `Object`). Use `RequestBodyValidationPipe` on those endpoints (`apps/app/src/pipes/request-body-validation.pipe.ts`). Encrypted envelopes are checked at the pipe; the decrypted object is validated again in `AppService`. See `input-validation-implementation.md`.
 

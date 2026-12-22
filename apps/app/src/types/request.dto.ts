@@ -1,3 +1,4 @@
+import { applyDecorators } from "@nestjs/common";
 import {
   IsString,
   IsNotEmpty,
@@ -12,6 +13,7 @@ import {
   MinLength,
   Matches,
   IsBase64,
+  IsBoolean,
 } from "class-validator";
 import { Type, Transform } from "class-transformer";
 import {
@@ -41,6 +43,42 @@ export const IDENTIFIER_PATTERN = /^[a-zA-Z0-9_\-:.#]+$/;
 /** Compact JWE: five base64url segments (RFC 7516). */
 export const COMPACT_JWE_PATTERN =
   /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}$/;
+
+const IDENTIFIER_CHARSET_MESSAGE =
+  "must contain only alphanumeric characters, hyphens, underscores, colons, periods, and hash marks";
+
+function identifierField(options: {
+  requiredMessage: string;
+  stringMessage: string;
+  minLengthMessage?: string;
+  maxLengthMessage: string;
+  matchesLabel: string;
+}) {
+  return applyDecorators(
+    IsNotEmpty({ message: options.requiredMessage }),
+    IsString({ message: options.stringMessage }),
+    ...(options.minLengthMessage
+      ? [MinLength(1, { message: options.minLengthMessage })]
+      : []),
+    MaxLength(MAX_IDENTIFIER_LENGTH, { message: options.maxLengthMessage }),
+    Matches(IDENTIFIER_PATTERN, {
+      message: `${options.matchesLabel} ${IDENTIFIER_CHARSET_MESSAGE}`,
+    })
+  );
+}
+
+function passphraseField() {
+  return applyDecorators(
+    IsNotEmpty({ message: "Passphrase is required" }),
+    IsString({ message: "Passphrase must be a string" }),
+    MinLength(MIN_PASSPHRASE_LENGTH, {
+      message: `Passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters`,
+    }),
+    MaxLength(MAX_PASSPHRASE_LENGTH, {
+      message: `Passphrase must not exceed ${MAX_PASSPHRASE_LENGTH} characters`,
+    })
+  );
+}
 
 export class SecretsRequestDto {
   /**
@@ -72,15 +110,12 @@ export class KeyRequestDto extends SecretsRequestDto {
    * Identifier for the signing key
    * Must be a non-empty string with length constraints
    */
-  @IsNotEmpty({ message: "Identifier is required" })
-  @IsString({ message: "Identifier must be a string" })
-  @MinLength(1, { message: "Identifier must be at least 1 character" })
-  @MaxLength(MAX_IDENTIFIER_LENGTH, {
-    message: `Identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
-  })
-  @Matches(IDENTIFIER_PATTERN, {
-    message:
-      "Identifier must contain only alphanumeric characters, hyphens, underscores, colons, periods, and hash marks",
+  @identifierField({
+    requiredMessage: "Identifier is required",
+    stringMessage: "Identifier must be a string",
+    minLengthMessage: "Identifier must be at least 1 character",
+    maxLengthMessage: `Identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
+    matchesLabel: "Identifier",
   })
   identifier!: string;
 }
@@ -108,10 +143,12 @@ export class SignRequestDto extends KeyRequestDto {
    * `proof.verificationMethod` / JWT `kid` and the controller derived from it.
    */
   @IsOptional()
-  @IsNotEmpty({ message: "Public identifier cannot be empty" })
-  @IsString({ message: "Public identifier must be a string" })
-  @MaxLength(MAX_IDENTIFIER_LENGTH, {
-    message: `Public identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
+  @identifierField({
+    requiredMessage: "Public identifier cannot be empty",
+    stringMessage: "Public identifier must be a string",
+    minLengthMessage: "Public identifier must be at least 1 character",
+    maxLengthMessage: `Public identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
+    matchesLabel: "Public identifier",
   })
   publicIdentifier?: string;
 
@@ -203,19 +240,41 @@ export class GenerateRequestDto extends KeyRequestDto {
 }
 
 /**
+ * DTO for key attestation (`POST /attestation`).
+ * `secrets` prove ownership. Optional `refresh` re-issues a software
+ * attestation or re-fetches Azure Managed HSM attestation.
+ */
+export class AttestationRequestDto extends KeyRequestDto {
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null || value === "") {
+      return undefined;
+    }
+    if (typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "string") {
+      const normalized = value.trim().toLowerCase();
+      if (["true", "1", "yes"].includes(normalized)) {
+        return true;
+      }
+      if (["false", "0", "no"].includes(normalized)) {
+        return false;
+      }
+    }
+    return value;
+  })
+  @IsBoolean({ message: "refresh must be a boolean" })
+  refresh?: boolean;
+}
+
+/**
  * DTO for exporting a stored key (`POST /export`).
  * `secrets` unlock the stored key. `passphrase` encrypts the returned JWE
  * and is the only secret protecting that export.
  */
 export class ExportKeyRequestDto extends KeyRequestDto {
-  @IsNotEmpty({ message: "Passphrase is required" })
-  @IsString({ message: "Passphrase must be a string" })
-  @MinLength(MIN_PASSPHRASE_LENGTH, {
-    message: `Passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters`,
-  })
-  @MaxLength(MAX_PASSPHRASE_LENGTH, {
-    message: `Passphrase must not exceed ${MAX_PASSPHRASE_LENGTH} characters`,
-  })
+  @passphraseField()
   passphrase!: string;
 }
 
@@ -224,14 +283,7 @@ export class ExportKeyRequestDto extends KeyRequestDto {
  * `passphrase` decrypts the JWE. `secrets` encrypt the key in storage.
  */
 export class ImportKeyRequestDto extends SecretsRequestDto {
-  @IsNotEmpty({ message: "Passphrase is required" })
-  @IsString({ message: "Passphrase must be a string" })
-  @MinLength(MIN_PASSPHRASE_LENGTH, {
-    message: `Passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters`,
-  })
-  @MaxLength(MAX_PASSPHRASE_LENGTH, {
-    message: `Passphrase must not exceed ${MAX_PASSPHRASE_LENGTH} characters`,
-  })
+  @passphraseField()
   passphrase!: string;
 
   @IsNotEmpty({ message: "Exported key is required" })
@@ -252,14 +304,11 @@ export class ImportKeyRequestDto extends SecretsRequestDto {
    * Set this only when this deployment must look the same key up under a different id.
    */
   @IsOptional()
-  @IsNotEmpty({ message: "Identifier cannot be empty" })
-  @IsString({ message: "Identifier must be a string" })
-  @MaxLength(MAX_IDENTIFIER_LENGTH, {
-    message: `Identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
-  })
-  @Matches(IDENTIFIER_PATTERN, {
-    message:
-      "Identifier must contain only alphanumeric characters, hyphens, underscores, colons, periods, and hash marks",
+  @identifierField({
+    requiredMessage: "Identifier cannot be empty",
+    stringMessage: "Identifier must be a string",
+    maxLengthMessage: `Identifier must not exceed ${MAX_IDENTIFIER_LENGTH} characters`,
+    matchesLabel: "Identifier",
   })
   identifier?: string;
 }

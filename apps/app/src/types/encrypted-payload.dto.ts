@@ -29,10 +29,3 @@ export class EncryptedPayloadDto {
   encryptedData!: string;
 }
 
-/**
- * Export validation constants
- */
-export const ENCRYPTED_PAYLOAD_VALIDATION = {
-  MAX_ENCRYPTED_PAYLOAD_LENGTH,
-} as const;
-

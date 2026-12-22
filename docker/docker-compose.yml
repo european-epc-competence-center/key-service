@@ -43,12 +43,21 @@ services:
       - DB_SSL_CA=/run/secrets/db-tls/ca.crt
       - DB_SSL_CERT=/run/secrets/db-tls/client.crt
       - DB_SSL_KEY=/run/secrets/db-tls/client.key
+      # JSON-LD external context fetch (default: allowed)
+      # - JSONLD_FETCH_EXTERNAL_CONTEXTS=false
       # CORS Configuration (optional)
       # - CORS_ENABLED=true
       # - CORS_ORIGINS=https://example.com,https://app.example.com
       # - CORS_METHODS=GET,POST,PUT,DELETE
       # - CORS_CREDENTIALS=false
       # - CORS_MAX_AGE=86400
+      # Azure Managed HSM (optional device custody; disabled by default)
+      # - AZURE_MANAGED_HSM_ENABLED=true
+      # - AZURE_MANAGED_HSM_URL=https://myhsm.managedhsm.azure.net
+      # - AZURE_MANAGED_HSM_KEY_PREFIX=ks-
+      # - AZURE_TENANT_ID=...
+      # - AZURE_CLIENT_ID=...
+      # - AZURE_CLIENT_SECRET=...
     restart: unless-stopped
     depends_on:
       postgres:

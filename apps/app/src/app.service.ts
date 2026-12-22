@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Type } from "@nestjs/common";
 import { JwtSigningService } from "./signing-services/jwt-signing.service";
 import { DataIntegritySigningService } from "./signing-services/data-integrity-signing.service";
 import { KeyService } from "./key-services/key.service";
 import { PayloadEncryptionService } from "./key-services/payload-encryption.service";
 import { SignType } from "./types/sign-types.enum";
 import {
+  AttestationRequestDto,
   GenerateRequestDto,
   KeyRequestDto,
   SignRequestDto,
@@ -13,8 +14,9 @@ import {
   ImportKeyRequestDto,
 } from "./types/request.dto";
 import { VerifiableCredential, VerifiablePresentation } from "./types/verifiable-credential.types";
-import { KeyResponse } from "./types";
+import { KeyAttestationResponse, KeyResponse } from "./types";
 import { EncryptedPayloadDto } from "./types/encrypted-payload.dto";
+import { validateRequestDto } from "./pipes/validate-request-dto";
 
 @Injectable()
 export class AppService {
@@ -26,35 +28,32 @@ export class AppService {
   ) {}
 
   /**
-   * Decrypts payload if encryption is enabled and encryptedData field is present
-   * @param body - Request body that may contain encryptedData field
-   * @returns Decrypted payload or original body if not encrypted
+   * Decrypts an encrypted request when needed, then validates the payload
+   * against the endpoint DTO. Encrypted bodies skip DTO checks at the pipe
+   * (only the envelope is validated), so the inner object is checked here.
    */
-  private decryptPayloadIfNeeded<T>(body: any): T {
-    // Only process if encryption is enabled
-    if (!this.encryptionService.isEnabled()) {
-      return body as T;
-    }
+  private async decryptAndValidate<T extends object>(
+    body: unknown,
+    dto: Type<T>
+  ): Promise<T> {
+    let payload: unknown = body;
 
-    // Check if request contains encrypted data
-    if (body && typeof body === "object" && "encryptedData" in body) {
+    if (
+      this.encryptionService.isEnabled() &&
+      body !== null &&
+      typeof body === "object" &&
+      "encryptedData" in body
+    ) {
       try {
-        // Decrypt the payload
-        const decryptedPayload = this.encryptionService.decryptJson<T>(
-          body.encryptedData
+        payload = this.encryptionService.decryptJson(
+          (body as EncryptedPayloadDto).encryptedData
         );
-
-        return decryptedPayload;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        throw new BadRequestException(
-          `Failed to decrypt request payload: ${errorMessage}`
-        );
+      } catch {
+        throw new BadRequestException("Failed to decrypt request payload");
       }
     }
 
-    // Return unencrypted payload as-is
-    return body as T;
+    return validateRequestDto(dto, payload);
   }
 
   private getSigningService(type: SignType) {
@@ -64,9 +63,9 @@ export class AppService {
       case SignType.DATA_INTEGRITY:
         return this.dataIntegritySigningService;
       case SignType.SD_JWT:
-        throw new Error("Signed SD-JWT (not implemented)");
+        throw new BadRequestException("Signed SD-JWT (not implemented)");
       default:
-        throw new Error(
+        throw new BadRequestException(
           `Unsupported sign type: ${type}. Choose one of ${Object.values(SignType).join(", ")}`
         );
     }
@@ -76,8 +75,7 @@ export class AppService {
     type: SignType,
     body: SignRequestDto | EncryptedPayloadDto
   ): Promise<VerifiableCredential | string> {
-    // Decrypt payload if encrypted
-    const decryptedBody = this.decryptPayloadIfNeeded<SignRequestDto>(body);
+    const decryptedBody = await this.decryptAndValidate(body, SignRequestDto);
     
     const { verifiable, identifier, secrets, publicIdentifier } = decryptedBody;
     if (!verifiable) {
@@ -106,7 +104,7 @@ export class AppService {
       domain,
       validUntil,
       publicIdentifier,
-    } = this.decryptPayloadIfNeeded<SignRequestDto>(body);
+    } = await this.decryptAndValidate(body, SignRequestDto);
     if (!verifiable) {
       throw new BadRequestException(
         "Verifiable presentation is required for presentation signing"
@@ -139,7 +137,7 @@ export class AppService {
       );
     }
 
-    const decryptedBody = this.decryptPayloadIfNeeded<SignRequestDto>(body);
+    const decryptedBody = await this.decryptAndValidate(body, SignRequestDto);
     const {
       identifier,
       secrets,
@@ -195,8 +193,10 @@ export class AppService {
   async signRaw(
     body: RawSignRequestDto | EncryptedPayloadDto
   ): Promise<{ signature: string }> {
-    const { identifier, secrets, data } =
-      this.decryptPayloadIfNeeded<RawSignRequestDto>(body);
+    const { identifier, secrets, data } = await this.decryptAndValidate(
+      body,
+      RawSignRequestDto
+    );
 
     // Decrypts the private key, applies failed-attempt protection, rejects unsupported key types.
     const keyPair = await this.keyService.getKeyPair(identifier, secrets);
@@ -216,7 +216,10 @@ export class AppService {
   }
 
   async generateKey(request: GenerateRequestDto | EncryptedPayloadDto): Promise<KeyResponse> {
-    const decryptedRequest = this.decryptPayloadIfNeeded<GenerateRequestDto>(request);
+    const decryptedRequest = await this.decryptAndValidate(
+      request,
+      GenerateRequestDto
+    );
     const { keyType, signatureType, identifier, secrets } = decryptedRequest;
     const verificationMethod = await this.keyService.generateKeyPair(
       signatureType,
@@ -228,18 +231,36 @@ export class AppService {
   }
 
   async deleteKey(request: KeyRequestDto | EncryptedPayloadDto): Promise<void> {
-    // Decrypt payload if encrypted
-    const decryptedRequest = this.decryptPayloadIfNeeded<KeyRequestDto>(request);
+    const decryptedRequest = await this.decryptAndValidate(
+      request,
+      KeyRequestDto
+    );
     
     const { identifier, secrets } = decryptedRequest;
     return await this.keyService.deleteKey(identifier, secrets);
   }
 
+  async getKeyAttestation(
+    request: AttestationRequestDto | EncryptedPayloadDto
+  ): Promise<KeyAttestationResponse> {
+    const { identifier, secrets, refresh } = await this.decryptAndValidate(
+      request,
+      AttestationRequestDto
+    );
+    return await this.keyService.getKeyAttestation(
+      identifier,
+      secrets,
+      refresh === true
+    );
+  }
+
   async exportKey(
     request: ExportKeyRequestDto | EncryptedPayloadDto
   ): Promise<{ exportedKey: string }> {
-    const { identifier, secrets, passphrase } =
-      this.decryptPayloadIfNeeded<ExportKeyRequestDto>(request);
+    const { identifier, secrets, passphrase } = await this.decryptAndValidate(
+      request,
+      ExportKeyRequestDto
+    );
     const exportedKey = await this.keyService.exportKey(
       identifier,
       secrets,
@@ -252,7 +273,7 @@ export class AppService {
     request: ImportKeyRequestDto | EncryptedPayloadDto
   ): Promise<KeyResponse> {
     const { exportedKey, passphrase, secrets, identifier } =
-      this.decryptPayloadIfNeeded<ImportKeyRequestDto>(request);
+      await this.decryptAndValidate(request, ImportKeyRequestDto);
     return await this.keyService.importKey(
       exportedKey,
       passphrase,

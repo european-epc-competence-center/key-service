@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { KeyService } from "./key.service";
+import { softwareCustodyProviders } from "../key-backends/software-custody.providers";
 import { KeyExportService } from "./key-export.service";
 import { KeyStorageService } from "./key-storage.service";
 import { SecretService } from "./secret.service";
@@ -77,6 +78,7 @@ describe("KeyService", () => {
       ],
       providers: [
         KeyService,
+        ...softwareCustodyProviders,
         KeyExportService,
         KeyStorageService,
         SecretService,
@@ -1178,6 +1180,27 @@ describe("KeyService", () => {
   describe("exportKey and importKey", () => {
     const passphrase = "correct-horse-battery";
     const importedSecrets = ["imported-secret-67890"];
+
+    it("refuses export when software key attestation is enabled", async () => {
+      process.env.SOFTWARE_KEY_ATTESTATION_ENABLED = "true";
+      try {
+        await service.generateKeyPair(
+          SignatureType.ES256,
+          KeyType.MULTIKEY,
+          `${mockIdentifier}-attest-export`,
+          mockSecrets
+        );
+        await expect(
+          service.exportKey(
+            `${mockIdentifier}-attest-export`,
+            mockSecrets,
+            passphrase
+          )
+        ).rejects.toThrow(/export is disabled/);
+      } finally {
+        delete process.env.SOFTWARE_KEY_ATTESTATION_ENABLED;
+      }
+    });
 
     async function roundTrip(
       signatureType: SignatureType,

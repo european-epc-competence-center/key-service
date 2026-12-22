@@ -4,6 +4,7 @@ import { DataSource, Repository } from "typeorm";
 import { JwtSigningService } from "../src/signing-services/jwt-signing.service";
 import { DataIntegritySigningService } from "../src/signing-services/data-integrity-signing.service";
 import { KeyService } from "../src/key-services/key.service";
+import { softwareCustodyProviders } from "../src/key-backends/software-custody.providers";
 import { KeyExportService } from "../src/key-services/key-export.service";
 import { KeyStorageService } from "../src/key-services/key-storage.service";
 import { SecretService } from "../src/key-services/secret.service";
@@ -136,6 +137,7 @@ describe("signing performance", () => {
         JwtSigningService,
         DataIntegritySigningService,
         KeyService,
+        ...softwareCustodyProviders,
         KeyExportService,
         KeyStorageService,
         SecretService,
@@ -207,13 +209,13 @@ describe("signing performance", () => {
       await record(
         "decrypt private key (PBKDF2)",
         sample(SAMPLES, uncached(() =>
-          secretService.decrypt(stored.encryptedPrivateKey, SECRETS)
+          secretService.decrypt(stored.encryptedPrivateKey!, SECRETS)
         ))
       );
       await record(
         "decrypt private key (PBKDF2 cache warm)",
         sample(SAMPLES, () =>
-          secretService.decrypt(stored.encryptedPrivateKey, SECRETS)
+          secretService.decrypt(stored.encryptedPrivateKey!, SECRETS)
         )
       );
       await record(

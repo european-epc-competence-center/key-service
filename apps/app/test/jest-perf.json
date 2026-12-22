@@ -10,7 +10,8 @@
       {
         "useESM": true,
         "tsconfig": {
-          "target": "ES2022"
+          "target": "ES2022",
+          "types": ["node", "jest"]
         }
       }
     ]

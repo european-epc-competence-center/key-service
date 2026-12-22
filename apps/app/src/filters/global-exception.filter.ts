@@ -26,20 +26,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
-      const exceptionResponse = exception.getResponse();
-
-      if (typeof exceptionResponse === "string") {
-        message = exceptionResponse;
-      } else if (
-        typeof exceptionResponse === "object" &&
-        exceptionResponse !== null
-      ) {
-        const responseObj = exceptionResponse as any;
-        message = responseObj.message || responseObj.error || exception.message;
-      } else {
-        message = exception.message;
-      }
-
+      message = this.httpExceptionMessage(exception);
       type = exception.constructor.name;
     } else if (exception instanceof Error) {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
@@ -51,13 +38,20 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       type = "UnknownError";
     }
 
-    // Log the error
+    const path = this.requestPath(request);
+
     logError(`Error ${status}: ${message}`, {
       type,
-      path: request.url,
+      path,
       method: request.method,
       stack: exception instanceof Error ? exception.stack : undefined,
     });
+
+    // 5xx responses must not leak internals (stack traces, driver messages, paths).
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      message = "Internal server error";
+      type = "InternalServerError";
+    }
 
     const errorResponse: GenericApiResponse = {
       timestamp: new Date().toISOString(),
@@ -65,11 +59,37 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       statusCode: status,
       type,
       message,
-      path: request.url,
+      path,
       artifact: this.serviceName,
       version: this.serviceVersion,
     };
 
     response.status(status).json(errorResponse);
+  }
+
+  private httpExceptionMessage(exception: HttpException): string {
+    const exceptionResponse = exception.getResponse();
+
+    if (typeof exceptionResponse === "string") {
+      return exceptionResponse;
+    }
+    if (typeof exceptionResponse === "object" && exceptionResponse !== null) {
+      const responseObj = exceptionResponse as {
+        message?: string | string[];
+        error?: string;
+      };
+      if (Array.isArray(responseObj.message)) {
+        return responseObj.message.join("; ");
+      }
+      return responseObj.message || responseObj.error || exception.message;
+    }
+    return exception.message;
+  }
+
+  private requestPath(request: { path?: string; url?: string }): string {
+    if (typeof request.path === "string" && request.path.length > 0) {
+      return request.path;
+    }
+    return (request.url ?? "").split("?")[0] ?? "";
   }
 }

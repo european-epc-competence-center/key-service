@@ -41,6 +41,10 @@ Key values in `helm/values.yaml`:
 - `keyService.tag` - Image tag (default: `latest`)
 - `keyService.replicas` - Number of replicas (default: `1`)
 - `keyService.requestEncryption.enabled` - Enable request encryption (default: `false`)
+- `keyService.azureManagedHsm.enabled` / `url` / `keyPrefix` / `workloadIdentity` - optional Managed HSM (default disabled; see `azure-managed-hsm.md`)
+- `keyService.keyBackend` / `keyService.googleCloudHsm.*` - optional Google Cloud HSM (default disabled; see `google-cloud-hsm.md`)
+- `keyService.softwareKeyAttestation.enabled` - lab software attestation (default off; enables `/export` refusal)
+- `keyService.jsonLdFetchExternalContexts` - Fetch unknown JSON-LD `@context` URLs (default: `true`)
 - `keyService.resources` - CPU/memory limits
 - `postgresql.enabled` - Deploy PostgreSQL (default: `true`)
 
@@ -125,7 +129,7 @@ Full Helm deployment documentation: `helm/README.md`
 - Helm: `securityContext` uses `runAsUser` / `runAsGroup` **65532** (distroless `nonroot`)
 - `tsx` is dev-only so production images omit `esbuild` (Go stdlib scanner findings)
 - Production dependencies only in final image (PostgreSQL via `pg`; no `sqlite3`)
-- Bundled JSON-LD contexts at `/app/contexts`; optional inject mount `/contexts` (`JSONLD_CONTEXT_DIRS`, Helm `keyService.extraContexts`)
+- Bundled JSON-LD contexts at `/app/contexts`; optional inject mount `/contexts` (`JSONLD_CONTEXT_DIRS`, Helm `keyService.extraContexts`). Unknown URLs fetched unless `JSONLD_FETCH_EXTERNAL_CONTEXTS=false` (Helm `keyService.jsonLdFetchExternalContexts`)
 
 ### Runtime base trade-offs (distroless vs bookworm-slim)
 
@@ -169,6 +173,14 @@ DB_SSL=false
 NODE_ENV=production
 SIGNING_KEY_PATH=/run/secrets/signing-key
 
+# Azure Managed HSM (optional; disabled by default — see azure-managed-hsm.md)
+# AZURE_MANAGED_HSM_ENABLED=true
+# AZURE_MANAGED_HSM_URL=https://myhsm.managedhsm.azure.net
+# AZURE_MANAGED_HSM_KEY_PREFIX=ks-
+
+# JSON-LD external context fetch (optional; default allowed)
+# JSONLD_FETCH_EXTERNAL_CONTEXTS=true
+
 # CORS Configuration (optional)
 CORS_ENABLED=true
 CORS_ORIGINS=https://example.com,https://app.example.com
@@ -178,7 +190,7 @@ CORS_MAX_AGE=86400
 ```
 
 ### Security Considerations
-- **Production**: Always set specific `CORS_ORIGINS`
+- **Production**: CORS stays off unless a browser client needs it; if enabled, set explicit `CORS_ORIGINS`
 - **Secrets**: Use proper secret management for `SIGNING_KEY_PATH`
 - **Database transport**: Plain TCP by default (`DB_SSL=false`); TLS and mTLS are separate opt-in flags via `DB_SSL=true`, `DB_SSL_MODE`, optional `DB_SSL_CERT`/`DB_SSL_KEY`, or Helm `database.ssl.enabled` / `database.ssl.mtls.enabled` (see `helm/values.yaml` and `.cursor/plans/postgresql-mtls.md`)
 

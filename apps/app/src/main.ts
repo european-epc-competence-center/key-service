@@ -1,12 +1,13 @@
 import { NestFactory } from "@nestjs/core";
-import { ValidationPipe } from "@nestjs/common";
 import type { IncomingMessage, ServerResponse } from "http";
 import type { TLSSocket } from "tls";
 import { AppModule } from "./app.module";
-import { GlobalExceptionFilter } from "./filters/global-exception.filter";
-import { getAppVersion } from "./utils/version.util";
+import { configureApp } from "./configure-app";
 import { corsConfig } from "./config/cors.config";
 import { buildHttpTlsConfig, describeHttpTlsConfig } from "./config/http-tls.config";
+import { isJsonLdExternalContextFetchEnabled } from "./config/jsonld-context.config";
+import { getAppVersion } from "./utils/version.util";
+import { parsePositiveInt } from "./config/env";
 
 const HEALTH_PATHS = new Set(["/health", "/health/liveness", "/health/readiness"]);
 
@@ -43,58 +44,43 @@ function configureInternalMtlsGate(
   });
 }
 
+function listenPort(): number {
+  return parsePositiveInt(process.env.PORT, 3000);
+}
+
 async function bootstrap() {
   const httpTls = buildHttpTlsConfig();
-  const app = await NestFactory.create(
-    AppModule,
-    httpTls.enabled ? { httpsOptions: httpTls.httpsOptions } : {}
-  );
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
+    ...(httpTls.enabled ? { httpsOptions: httpTls.httpsOptions } : {}),
+  });
+  app.enableShutdownHooks();
+  configureApp(app);
   configureInternalMtlsGate(app, httpTls.mtls);
   const version = getAppVersion();
-  const port = process.env.port ?? 3000;
+  const port = listenPort();
 
   console.log(`🚀 Starting key-service v${version}`);
   console.log(`🔐 Internal HTTP transport: ${describeHttpTlsConfig(httpTls)}`);
 
-  // Configure CORS based on environment settings
   if (corsConfig.enabled) {
-    if (corsConfig.options) {
-      app.enableCors(corsConfig.options);
-      console.log(`🔒 CORS enabled with restricted origins: ${corsConfig.options.origin}`);
-    } else {
-      app.enableCors();
-      console.log(`⚠️  CORS enabled with ALL origins allowed (not recommended for production)`);
-    }
+    console.log(`🔒 CORS enabled with restricted origins: ${corsConfig.options?.origin}`);
   } else {
     console.log(`🚫 CORS disabled`);
   }
 
-  // Apply global exception filter
-  app.useGlobalFilters(new GlobalExceptionFilter());
-
-  // Enable global input validation with security settings
-  app.useGlobalPipes(
-    new ValidationPipe({
-      // Strip properties that don't have decorators
-      whitelist: true,
-      // Throw an error if non-whitelisted properties are present
-      forbidNonWhitelisted: true,
-      // Automatically transform payloads to DTO instances
-      transform: true,
-      // Disable implicit type conversion for better security
-      disableErrorMessages: false,
-      // Return detailed validation error messages
-      validationError: {
-        target: false, // Don't expose the target object in error messages
-        value: false, // Don't expose the rejected value in error messages
-      },
-      // Stop validation on first error for performance
-      stopAtFirstError: false,
-    })
-  );
   console.log(`🔒 Input validation enabled with security settings`);
+
+  if (isJsonLdExternalContextFetchEnabled()) {
+    console.log(`🌐 JSON-LD external context fetch enabled`);
+  } else {
+    console.log(`📁 JSON-LD external context fetch disabled (filesystem cache only)`);
+  }
 
   await app.listen(port);
   console.log(`✅ key-service v${version} is running on port ${port}`);
 }
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

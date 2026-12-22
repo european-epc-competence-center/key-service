@@ -6,7 +6,6 @@
 // Base types for common properties
 export type URI = string;
 export type DateTime = string; // ISO 8601 format
-export type LanguageTag = string; // RFC 5646 format
 
 // Context types
 export type Context = URI | ContextObject | (URI | ContextObject)[];
@@ -77,29 +76,6 @@ export interface CredentialStatus {
   [key: string]: any;
 }
 
-// DataIntegrityProof types
-export interface DataIntegrityProof extends Proof {
-  type: "DataIntegrityProof";
-  cryptosuite: string;
-  created: DateTime;
-  verificationMethod: URI;
-  proofPurpose: string;
-  proofValue: string;
-}
-
-// JWT Proof types
-export interface JwtProof extends Proof {
-  type: "JwtProof2020";
-  jwt: string;
-}
-
-// SD-JWT Proof types
-export interface SdJwtProof extends Proof {
-  type: "SdJwtProof";
-  sd_jwt: string;
-  disclosures?: string[];
-}
-
 // Main Verifiable Credential interface
 export interface VerifiableCredential {
   // Required properties
@@ -154,47 +130,3 @@ export interface VerifiablePresentation {
   sd_jwt?: string;
   disclosures?: string[];
 }
-
-// Utility types for working with VCs
-export type CredentialType = "VerifiableCredential" | string;
-export type PresentationType = "VerifiablePresentation" | string;
-
-// Type guards
-export function isVerifiableCredential(obj: any): obj is VerifiableCredential {
-  return (
-    obj &&
-    typeof obj === "object" &&
-    obj["@context"] &&
-    obj.type &&
-    obj.issuer &&
-    obj.credentialSubject &&
-    (obj.proof || obj.jwt || obj.sd_jwt)
-  );
-}
-
-export function isVerifiablePresentation(
-  obj: any
-): obj is VerifiablePresentation {
-  return (
-    obj &&
-    typeof obj === "object" &&
-    obj["@context"] &&
-    obj.type &&
-    obj.verifiableCredential
-  );
-}
-
-// Common credential types
-export const COMMON_CREDENTIAL_TYPES = {
-  VERIFIABLE_CREDENTIAL: "VerifiableCredential",
-} as const;
-
-// Common proof types
-export const COMMON_PROOF_TYPES = {
-  DATA_INTEGRITY: "DataIntegrityProof",
-  JWT: "JwtProof2020",
-  SD_JWT: "SdJwtProof",
-  ED25519_SIGNATURE_2020: "Ed25519Signature2020",
-  ECDSA_SECP256K1_SIGNATURE_2019: "EcdsaSecp256k1Signature2019",
-  RSA_SIGNATURE_2018: "RsaSignature2018",
-} as const;
