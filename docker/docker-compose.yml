@@ -43,6 +43,8 @@ services:
       - DB_SSL_CA=/run/secrets/db-tls/ca.crt
       - DB_SSL_CERT=/run/secrets/db-tls/client.crt
       - DB_SSL_KEY=/run/secrets/db-tls/client.key
+      # JSON-LD external context fetch (default: allowed)
+      # - JSONLD_FETCH_EXTERNAL_CONTEXTS=false
       # CORS Configuration (optional)
       # - CORS_ENABLED=true
       # - CORS_ORIGINS=https://example.com,https://app.example.com

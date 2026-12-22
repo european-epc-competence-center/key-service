@@ -93,6 +93,8 @@ spec:
             - name: AZURE_CLIENT_ID
               value: {{ .Values.keyService.azureManagedHsm.workloadIdentity.clientId | quote }}
             {{- end }}
+            - name: JSONLD_FETCH_EXTERNAL_CONTEXTS
+              value: {{ .Values.keyService.jsonLdFetchExternalContexts | quote }}
             - name: KEY_BACKEND
               value: {{ .Values.keyService.keyBackend | default "software" | quote }}
             - name: SOFTWARE_KEY_ATTESTATION_ENABLED

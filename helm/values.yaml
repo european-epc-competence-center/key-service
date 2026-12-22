@@ -80,6 +80,10 @@ keyService:
     mountPath: /contexts
     existingConfigMap: ""
 
+  # Fetch unknown JSON-LD @context URLs over HTTPS/IPFS. Default allowed.
+  # Set false to require the filesystem cache only (bundled + extraContexts).
+  jsonLdFetchExternalContexts: true
+
   # Azure Key Vault Managed HSM (optional device custody).
   # Disabled by default. When enabled, keys are created as EC-HSM / RSA-HSM;
   # private material never leaves the HSM. Prefer AKS workload identity.

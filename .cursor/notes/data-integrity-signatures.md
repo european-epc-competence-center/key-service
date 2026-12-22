@@ -27,7 +27,7 @@ Selection is in `apps/app/src/signing-services/data-integrity-signing.service.ts
 
 ### JSON-LD document loading
 
-`DocumentLoaderService` uses `JsonLdContextCache` for filesystem-backed contexts (`contexts/` in the image, optional `/contexts` mount). Bundled URLs are not fetched; unknown URLs still use HTTP/IPFS with an in-memory TTL cache. See `contexts/README.md`.
+`DocumentLoaderService` uses `JsonLdContextCache` for filesystem-backed contexts (`contexts/` in the image, optional `/contexts` mount). Bundled URLs are not fetched. Unknown URLs use HTTPS/IPFS with an in-memory TTL cache when `JSONLD_FETCH_EXTERNAL_CONTEXTS` is allowed (default). Set it to `false` to require the filesystem cache only. See `contexts/README.md`.
 
 ### Service integration
 

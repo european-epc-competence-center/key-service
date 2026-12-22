@@ -44,6 +44,7 @@ Key values in `helm/values.yaml`:
 - `keyService.azureManagedHsm.enabled` / `url` / `keyPrefix` / `workloadIdentity` - optional Managed HSM (default disabled; see `azure-managed-hsm.md`)
 - `keyService.keyBackend` / `keyService.googleCloudHsm.*` - optional Google Cloud HSM (default disabled; see `google-cloud-hsm.md`)
 - `keyService.softwareKeyAttestation.enabled` - lab software attestation (default off; enables `/export` refusal)
+- `keyService.jsonLdFetchExternalContexts` - Fetch unknown JSON-LD `@context` URLs (default: `true`)
 - `keyService.resources` - CPU/memory limits
 - `postgresql.enabled` - Deploy PostgreSQL (default: `true`)
 
@@ -128,7 +129,7 @@ Full Helm deployment documentation: `helm/README.md`
 - Helm: `securityContext` uses `runAsUser` / `runAsGroup` **65532** (distroless `nonroot`)
 - `tsx` is dev-only so production images omit `esbuild` (Go stdlib scanner findings)
 - Production dependencies only in final image (PostgreSQL via `pg`; no `sqlite3`)
-- Bundled JSON-LD contexts at `/app/contexts`; optional inject mount `/contexts` (`JSONLD_CONTEXT_DIRS`, Helm `keyService.extraContexts`)
+- Bundled JSON-LD contexts at `/app/contexts`; optional inject mount `/contexts` (`JSONLD_CONTEXT_DIRS`, Helm `keyService.extraContexts`). Unknown URLs fetched unless `JSONLD_FETCH_EXTERNAL_CONTEXTS=false` (Helm `keyService.jsonLdFetchExternalContexts`)
 
 ### Runtime base trade-offs (distroless vs bookworm-slim)
 
@@ -176,6 +177,9 @@ SIGNING_KEY_PATH=/run/secrets/signing-key
 # AZURE_MANAGED_HSM_ENABLED=true
 # AZURE_MANAGED_HSM_URL=https://myhsm.managedhsm.azure.net
 # AZURE_MANAGED_HSM_KEY_PREFIX=ks-
+
+# JSON-LD external context fetch (optional; default allowed)
+# JSONLD_FETCH_EXTERNAL_CONTEXTS=true
 
 # CORS Configuration (optional)
 CORS_ENABLED=true

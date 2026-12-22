@@ -16,7 +16,7 @@ The Key Service is a NestJS-based API for signing verifiable credentials using m
 key-service/
 ├── apps/app/                    # Main NestJS application
 │   ├── src/
-│   │   ├── config/             # Configuration files (CORS, DB, failed attempts)
+│   │   ├── config/             # Configuration files (CORS, DB, failed attempts, JSON-LD fetch)
 │   │   ├── configure-app.ts    # Helmet, body limit, CORS, validation, exception filter
 │   │   ├── filters/            # Global exception handling
 │   │   ├── health/             # Health check endpoints
@@ -62,7 +62,7 @@ key-service/
 7. **JwtSigningService** - JWT-VC signing implementation
 8. **DataIntegritySigningService** - Data Integrity proof signing
 9. **FailedAttemptsCacheService** - Security rate limiting
-10. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ public HTTPS fallback)
+10. **JsonLdContextCache** / **DocumentLoaderService** - Filesystem-backed JSON-LD contexts (+ optional public HTTPS fallback; `JSONLD_FETCH_EXTERNAL_CONTEXTS`, default allowed)
 
 ### Database
 
@@ -102,6 +102,7 @@ Based on `docs/security_and_key_management_concept.md`, the system implements:
 - `POST /sign/vc/:type` - Sign verifiable credentials (type: jwt, data-integrity, sd-jwt)
 - `POST /sign/vp/:type` - Sign verifiable presentations (type: jwt, data-integrity, sd-jwt)
 - `POST /sign/pop/:type` - Same `type` enum as `/sign/vp`; body `SignRequestDto` (same as `/sign/vp`)
+- `POST /sign/raw` - Sign arbitrary bytes with a stored key. Body `RawSignRequestDto` (`identifier`, `secrets`, base64 `data`). Response `{ signature }` is standard base64. No VC/VP wrapping.
 - `POST /generate` - Generate new key pairs (algorithms: Ed25519, ES256, PS256). Response is `{ verificationMethod, signatureType, keyType }`, same shape as `POST /import`
 - `POST /export` - Export a stored key as a passphrase-encrypted compact JWE (`PBES2-HS512+A256KW` + `A256GCM`). Caller sends storage `secrets` plus a `passphrase`. Refused for HSM keys and when `SOFTWARE_KEY_ATTESTATION_ENABLED=true`
 - `POST /import` - Import that JWE with the `passphrase` and store it under new `secrets` (optional new `identifier`). Response is `{ verificationMethod, signatureType, keyType }` from the stored row. The JWE protected header carries the same two type fields so the file can be identified before decrypt

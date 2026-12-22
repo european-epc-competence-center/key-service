@@ -1,6 +1,7 @@
 // @ts-ignore: No types for 'jsonld-signatures'
 import jsonldSignatures from "jsonld-signatures";
 import NodeCache from "node-cache";
+import { isJsonLdExternalContextFetchEnabled } from "../config/jsonld-context.config";
 import { JsonLdContextCache } from "./jsonld-context-cache";
 import {
   fetchSafeIpfsJson,
@@ -23,9 +24,12 @@ export class DocumentLoaderService {
    * 1. Persistent filesystem cache (bundled + injected) — no network
    * 2. In-memory TTL cache of previously fetched documents
    * 3. HTTPS / IPFS fetch of a public host (then stored in the in-memory cache)
+   *
+   * Steps 2–3 run only when `JSONLD_FETCH_EXTERNAL_CONTEXTS` is allowed (default).
    */
   static async getDocumentLoader() {
     JsonLdContextCache.load();
+    const fetchExternal = isJsonLdExternalContextFetchEnabled();
 
     const documentLoader = jsonldSignatures.extendContextLoader(
       async (url: string) => {
@@ -36,6 +40,17 @@ export class DocumentLoaderService {
             documentUrl: url,
             document: persistent,
             tag: "static",
+          };
+        }
+
+        if (!fetchExternal) {
+          logWarn(
+            `JSON-LD document ${url} is not in the filesystem cache and external fetch is disabled`
+          );
+          return {
+            contextUrl: null,
+            documentUrl: url,
+            document: undefined,
           };
         }
 

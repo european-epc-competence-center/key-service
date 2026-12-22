@@ -201,7 +201,7 @@ No install scripts on Digital Bazaar / jose / noble direct packages; pattern sca
 
 ### Runtime network in signing path
 
-`DocumentLoaderService` resolves `@context` URLs via `JsonLdContextCache` (bundled + injected filesystem dirs) before any fetch. Unknown URLs go through `safe-remote-document.ts`: HTTPS only, public DNS results, redirect targets re-checked, 256 KiB / 5s limits. Prefer shipping or mounting contexts under `contexts/` / `/contexts`. Jest sets `JSONLD_CONTEXT_DIRS` to the repo `contexts/` because `rootDir` is `apps/app`.
+`DocumentLoaderService` resolves `@context` URLs via `JsonLdContextCache` (bundled + injected filesystem dirs) before any fetch. Unknown URLs go through `safe-remote-document.ts` when `JSONLD_FETCH_EXTERNAL_CONTEXTS` is allowed (default): HTTPS only, public DNS results, redirect targets re-checked, 256 KiB / 5s limits. Set the flag to `false` to refuse outbound context fetches. Prefer shipping or mounting contexts under `contexts/` / `/contexts`. Jest sets `JSONLD_CONTEXT_DIRS` to the repo `contexts/` because `rootDir` is `apps/app`.
 
 ### Request body validation
 

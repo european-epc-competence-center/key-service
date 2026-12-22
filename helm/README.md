@@ -77,6 +77,9 @@ keyService:
     enabled: false
     mountPath: /contexts
     existingConfigMap: ""
+
+  # Fetch unknown JSON-LD @context URLs (default: true)
+  jsonLdFetchExternalContexts: true
 ```
 
 #### Injecting extra JSON-LD contexts
@@ -96,6 +99,8 @@ helm upgrade --install key-service ./ \
 ```
 
 `manifest.json` maps context URLs to filenames in the ConfigMap (see `contexts/README.md`).
+
+Unknown `@context` URLs are fetched over public HTTPS/IPFS by default. Set `keyService.jsonLdFetchExternalContexts=false` to require the filesystem cache only.
 
 #### PostgreSQL Configuration
 

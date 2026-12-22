@@ -5,6 +5,7 @@ import { AppModule } from "./app.module";
 import { configureApp } from "./configure-app";
 import { corsConfig } from "./config/cors.config";
 import { buildHttpTlsConfig, describeHttpTlsConfig } from "./config/http-tls.config";
+import { isJsonLdExternalContextFetchEnabled } from "./config/jsonld-context.config";
 import { getAppVersion } from "./utils/version.util";
 
 const HEALTH_PATHS = new Set(["/health", "/health/liveness", "/health/readiness"]);
@@ -69,6 +70,12 @@ async function bootstrap() {
   }
 
   console.log(`🔒 Input validation enabled with security settings`);
+
+  if (isJsonLdExternalContextFetchEnabled()) {
+    console.log(`🌐 JSON-LD external context fetch enabled`);
+  } else {
+    console.log(`📁 JSON-LD external context fetch disabled (filesystem cache only)`);
+  }
 
   await app.listen(port);
   console.log(`✅ key-service v${version} is running on port ${port}`);

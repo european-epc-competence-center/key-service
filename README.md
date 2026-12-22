@@ -175,6 +175,8 @@ PBKDF2_ITERATIONS=100000     # PBKDF2 iterations for key derivation (default: 10
 # Colon-separated dirs with manifest.json + *.jsonld (see contexts/README.md).
 # Image default: /app/contexts:/contexts — bundled contexts never need network fetch.
 # JSONLD_CONTEXT_DIRS=/app/contexts:/contexts
+# Fetch unknown @context URLs over HTTPS/IPFS (default: true). Set false for filesystem cache only.
+# JSONLD_FETCH_EXTERNAL_CONTEXTS=true
 
 # Key custody backend for POST /generate (default: software)
 # KEY_BACKEND=software
@@ -197,7 +199,7 @@ PBKDF2_ITERATIONS=100000     # PBKDF2 iterations for key derivation (default: 10
 
 ### JSON-LD context cache
 
-Data Integrity signing resolves `@context` URLs via a filesystem cache shipped in the image (`contexts/`). Mount additional contexts at `/contexts` (or set `JSONLD_CONTEXT_DIRS`) so custom vocabularies do not require outbound fetches. See [`contexts/README.md`](contexts/README.md).
+Data Integrity signing resolves `@context` URLs via a filesystem cache shipped in the image (`contexts/`). Mount additional contexts at `/contexts` (or set `JSONLD_CONTEXT_DIRS`) so custom vocabularies do not require outbound fetches. Unknown URLs are fetched over public HTTPS/IPFS by default; set `JSONLD_FETCH_EXTERNAL_CONTEXTS=false` to require the filesystem cache only. See [`contexts/README.md`](contexts/README.md).
 
 ### Production Recommendations
 

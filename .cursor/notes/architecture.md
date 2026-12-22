@@ -23,7 +23,7 @@ AppModule
 │   │   └── AzureManagedHsmBackend → AzureManagedHsmService
 │   └── GoogleCloudHsmModule (optional; see google-cloud-hsm.md)
 │       └── GoogleCloudHsmBackend → GoogleCloudHsmService
-└── DocumentLoaderService (JSON-LD) → JsonLdContextCache (filesystem)
+└── DocumentLoaderService (static JSON-LD loader; listed in AppModule providers but not injected) → JsonLdContextCache (filesystem)
 ```
 
 ### JSON-LD context cache
@@ -31,6 +31,7 @@ AppModule
 - Bundled: `contexts/` → `/app/contexts` in image (`manifest.json` URL→file); nested packs with their own manifest (e.g. `contexts/gs1/`) load automatically
 - Inject: mount at `/contexts` or set `JSONLD_CONTEXT_DIRS`; later dirs override same URL
 - Loader order: FS cache → in-memory TTL → public HTTPS/IPFS fetch (`safe-remote-document.ts`)
+- External fetch: `JSONLD_FETCH_EXTERNAL_CONTEXTS` (default allowed; `false` = filesystem cache only). Helm: `keyService.jsonLdFetchExternalContexts`. Config: `jsonld-context.config.ts`
 - Code: `jsonld-context-cache.ts`, `document-loader.service.ts`; ops: `contexts/README.md`
 
 ### Key backends
@@ -66,6 +67,7 @@ AppModule
 - `database.config.ts` - PostgreSQL connection
 - `failed-attempts.config.ts` - Security rate limiting
 - `payload-encryption.config.ts` - Request decryption settings (AES-256-GCM)
+- `jsonld-context.config.ts` - Whether unknown JSON-LD `@context` URLs may be fetched (`JSONLD_FETCH_EXTERNAL_CONTEXTS`, default allowed)
 
 ### Request Decryption Architecture
 - **Service-layer decryption** (in `AppService`) for enhanced security
@@ -82,40 +84,39 @@ AppModule
 - Signing key path (SIGNING_KEY_PATH)
 - Inter-service request decryption (INTER_SERVICE_ENCRYPTION_ENABLED, INTER_SERVICE_SHARED_SECRET)
 - JSON-LD context dirs (`JSONLD_CONTEXT_DIRS`; default cwd `contexts/` + `/contexts` if present)
+- JSON-LD external context fetch (`JSONLD_FETCH_EXTERNAL_CONTEXTS`; default allowed)
 
 ## Signing Service Architecture
 
 ### JWT Signing (`jwt-signing.service.ts`)
 - Uses `jose` library for JWT operations
-- Supports Ed25519 and ES256 signatures
+- Supports Ed25519, ES256, and PS256 signatures
 - Auto-sets issuer and issuance date
 - **W3C JWT-VC** (`signCredential` / `signPresentation`, `POST /sign/vc|vp/jwt`): JWS protected header is `typ` (`vc+jwt` / `vp+jwt`) + `alg` + `kid` + `iss` (signing key controller: `kid` without fragment), per [VC-JOSE-COSE](https://www.w3.org/TR/vc-jose-cose/) / [key discovery](https://w3c.github.io/vc-jose-cose/#using-header-params-claims-key-discovery); JWT Claims Set has `iat` and optional VP `nonce`/`aud`/`exp` only (no `iss`); `preSignHook` runs before the payload snapshot; private `signJwtVerifiable(…, typ, validUntil?, preSignHook?, nonce?, aud?)` — both VC and VP may pass `validUntil` → `exp`
 - **OpenID4VCI proof JWT** (`signProofOfPossession`, `POST /sign/pop/jwt`): Credential Request `proofs.jwt` (spec §8.2), Appendix F.1 `jwt` proof — JWT body is only `aud` (required), `iat` (required), optional `iss` / `nonce` / `exp`; not a VC; JOSE header `typ` `openid4vci-proof+jwt`, `alg`, `kid`; API requires `domain` → `aud`, optional `challenge` → `nonce`, optional `validUntil` → `exp`; `verifiable` optional and ignored for `jwt`
 - **Data Integrity PoP** (`POST /sign/pop/data-integrity`): OpenID4VCI Appendix F.2 [`di_vp`](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#name-di_vp-proof-type) — `AppService` builds minimal VP shell, then `signPresentation` / `DataIntegritySigningService.signPresentation`; non-empty `domain`; optional `challenge`; request `verifiable` ignored
 - **Proof-of-possession HTTP**: `POST /sign/pop/:type` — body `SignRequestDto` (same as `/sign/vp`); same `SignType` as `POST /sign/vp/:type` (`jwt` → OID4VCI proof JWT; `data-integrity` → same as `POST /sign/vp/data-integrity`; `sd-jwt` → 400)
-- Implements private `sign()` method for code reuse between VC and VP signing
+- VC/VP compact JWS is built in private `signJwtVerifiable`. `signProofOfPossession` repeats the same encode-and-sign path with a different payload
+- **Raw signing** (`POST /sign/raw`): `AppService.signRaw` loads the key pair and signs decoded base64 bytes; response is standard base64
 
 ### Data Integrity Signing (`data-integrity-signing.service.ts`)
 - Uses Digital Bazaar libraries
-- Implements Ed25519Signature2020 proofs
-- JSON-LD context processing
-- Implements private `sign()` method for code reuse between VC and VP signing
+- Cryptosuites: `eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, `@eecc/rsa-rdfc-2025-cryptosuite`
+- JSON-LD context processing via static `DocumentLoaderService.getDocumentLoader()`
+- Suite selection is duplicated in `signCredential` and `signPresentation`
 
 ### Key retrieval on the signing path
 
-`KeyStorageService.retrieveKey` runs on every sign. There is no decrypted-key cache. Cost, in order:
+Signing uses `KeyService.getKeyPair` → `KeyStorageService.authorizeKeyAccess`. `retrieveKey` is for software export/import. There is no decrypted-key cache. Cost, in order:
 
 - `SecretService.hash` — PBKDF2 of the identifier (default 100000 iterations) used as the lookup key
 - one indexed `findOne` on `keys`
-- `SecretService.decrypt` of the private key and again of the public key (each is another PBKDF2)
+- Software: `SecretService.decrypt` of the public key and private key. HSM: decrypt public key and `authProof`
 
 `SecretService` keeps those PBKDF2 outputs on the service instance (cap `PBKDF2_CACHE_MAX_KEYS`, default 1000). The cache key is a SHA-256 of the KDF inputs, not the secrets. A hit resets a 10 second TTL. When the cap is reached the oldest entry is dropped; the next use of that derivation calculates it again. The three derivations in one sign do not share an entry (different salts). JWT and Data Integrity share the cache because both use the singleton `SecretService`. A cold sign is still about 50 ms of PBKDF2; a warm sign pays the database read (~2 ms) plus signing. See `npm run test:perf`.
 
 ### Common Patterns
-Both signing services follow the same architectural pattern:
-- Public methods: `signCredential()` and `signPresentation()`
-- Private method: `sign()` containing shared signing logic
-- Optional `preSignHook` parameter for credential-specific setup (e.g., setting issuer)
+Both signing services expose `signCredential()` and `signPresentation()`. JWT also has `signProofOfPossession()`. Issuer/controller is derived from the key id fragment.
 
 ## Type System
 
@@ -130,7 +131,7 @@ Both signing services follow the same architectural pattern:
 ## Health Check System
 
 ### Health Module (`apps/app/src/health/`)
-- Standard health en/health`)
+- Standard health check (`/health`)
 - Kubernetes liveness probe (`/health/liveness`)  
 - Kubernetes readiness probe (`/health/readiness`)
 - Database connectivity checks
