@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -58,7 +59,58 @@ export class KeyStorageService {
       encryptedPublicKey,
       azureKeyId: null,
       azureKeyName: null,
+      googleKeyId: null,
+      googleKeyName: null,
       authProof: null,
+      attestation: null,
+      attestationFetchedAt: null,
+    });
+    return await this.encryptedKeyRepository.save(encryptedKey);
+  }
+
+  /**
+   * Persist an HSM-backed row. Private material stays in the HSM; `authProof`
+   * is a random capability encrypted with the caller's secrets.
+   */
+  async storeHsmKey(input: {
+    identifier: string;
+    signatureType: SignatureType;
+    keyType: KeyType;
+    publicKey: unknown;
+    secrets: string[];
+    backend: KeyBackendId;
+    azureKeyId?: string | null;
+    azureKeyName?: string | null;
+    googleKeyId?: string | null;
+    googleKeyName?: string | null;
+  }): Promise<EncryptedKey> {
+    const encryptedPublicKey = this.secretService.encrypt(
+      JSON.stringify(input.publicKey),
+      input.secrets
+    );
+    const capability = this.secretService.encrypt(
+      JSON.stringify({ nonce: randomCapability() }),
+      input.secrets
+    );
+    const hashedIdentifier = this.secretService.hash(input.identifier);
+    await this.assertIdentifierAvailable(
+      hashedIdentifier,
+      input.keyType,
+      input.identifier
+    );
+
+    const encryptedKey = this.encryptedKeyRepository.create({
+      identifier: hashedIdentifier,
+      signatureType: input.signatureType,
+      keyType: input.keyType,
+      backend: input.backend,
+      encryptedPrivateKey: null,
+      encryptedPublicKey,
+      azureKeyId: input.azureKeyId ?? null,
+      azureKeyName: input.azureKeyName ?? null,
+      googleKeyId: input.googleKeyId ?? null,
+      googleKeyName: input.googleKeyName ?? null,
+      authProof: capability,
       attestation: null,
       attestationFetchedAt: null,
     });
@@ -97,7 +149,7 @@ export class KeyStorageService {
         this.secretService.decrypt(row.encryptedPublicKey, secrets)
       ) as string;
 
-      if (row.backend === KeyBackendId.AZURE_MANAGED_HSM) {
+      if (isHsmBackend(row.backend)) {
         if (!row.authProof) {
           throw new KeyException(
             `HSM key for identifier ${identifier} is missing authProof`
@@ -150,9 +202,9 @@ export class KeyStorageService {
       secrets
     );
 
-    if (row.backend === KeyBackendId.AZURE_MANAGED_HSM) {
+    if (isHsmBackend(row.backend)) {
       throw new KeyException(
-        `Key ${identifier} is Azure Managed HSM-backed; software retrieve is not supported yet`
+        `Key ${identifier} is HSM-backed; software retrieve is not supported`
       );
     }
 
@@ -197,6 +249,10 @@ export class KeyStorageService {
     await this.encryptedKeyRepository.delete({ identifier: hashedIdentifier });
   }
 
+  isHsmBackend(backend: KeyBackendId): boolean {
+    return isHsmBackend(backend);
+  }
+
   private async assertIdentifierAvailable(
     hashedIdentifier: string,
     keyType: KeyType | string,
@@ -209,4 +265,15 @@ export class KeyStorageService {
       throw new Error(`Key with identifier ${identifier} already exists`);
     }
   }
+}
+
+function isHsmBackend(backend: KeyBackendId): boolean {
+  return (
+    backend === KeyBackendId.AZURE_MANAGED_HSM ||
+    backend === KeyBackendId.GOOGLE_CLOUD_HSM
+  );
+}
+
+function randomCapability(): string {
+  return randomBytes(32).toString("base64url");
 }

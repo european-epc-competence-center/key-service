@@ -16,14 +16,19 @@ import { EncryptedKey } from "./key-services/entities/encrypted-key.entity";
 import { databaseConfig } from "./config/database.config";
 import { HealthModule } from "./health/health.module";
 import { AzureManagedHsmModule } from "./azure-managed-hsm";
+import { GoogleCloudHsmModule } from "./google-cloud-hsm";
+import { assertExclusiveKeyCustody } from "./config/key-backend.config";
+
+assertExclusiveKeyCustody();
 
 @Module({
   imports: [
     TypeOrmModule.forRoot(databaseConfig),
     TypeOrmModule.forFeature([EncryptedKey]),
     HealthModule,
-    // Optional device-custody backend; disabled unless AZURE_MANAGED_HSM_* is set.
+    // Optional device-custody backends; disabled unless their env is set.
     AzureManagedHsmModule.forRoot(),
+    GoogleCloudHsmModule.forRoot(),
   ],
   controllers: [AppController],
   providers: [

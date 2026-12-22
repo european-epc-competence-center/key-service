@@ -42,6 +42,8 @@ Key values in `helm/values.yaml`:
 - `keyService.replicas` - Number of replicas (default: `1`)
 - `keyService.requestEncryption.enabled` - Enable request encryption (default: `false`)
 - `keyService.azureManagedHsm.enabled` / `url` / `keyPrefix` / `workloadIdentity` - optional Managed HSM (default disabled; see `azure-managed-hsm.md`)
+- `keyService.keyBackend` / `keyService.googleCloudHsm.*` - optional Google Cloud HSM (default disabled; see `google-cloud-hsm.md`)
+- `keyService.softwareKeyAttestation.enabled` - lab software attestation (default off; enables `/export` refusal)
 - `keyService.resources` - CPU/memory limits
 - `postgresql.enabled` - Deploy PostgreSQL (default: `true`)
 

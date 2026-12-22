@@ -8,6 +8,19 @@ import { KeyService } from "./key.service";
 describe("KeyService.getKeyAttestation", () => {
   const identifier = "did:web:example.com#key-1";
   const secrets = ["secret-1"];
+
+  beforeEach(() => {
+    process.env.SOFTWARE_KEY_ATTESTATION_ENABLED = "true";
+    process.env.KEY_BACKEND = "software";
+    delete process.env.AZURE_MANAGED_HSM_ENABLED;
+    delete process.env.AZURE_MANAGED_HSM_URL;
+    delete process.env.GOOGLE_CLOUD_HSM_ENABLED;
+  });
+
+  afterEach(() => {
+    delete process.env.SOFTWARE_KEY_ATTESTATION_ENABLED;
+    delete process.env.KEY_BACKEND;
+  });
   const evidence = {
     key: { kid: "https://hsm/keys/k1/v1" },
     attributes: {
@@ -163,6 +176,21 @@ describe("KeyService.getKeyAttestation", () => {
     await expect(
       service.getKeyAttestation(identifier, secrets, true)
     ).rejects.toThrow(ConfigurationException);
+  });
+
+  it("refuses software attestation when the feature is disabled", async () => {
+    process.env.SOFTWARE_KEY_ATTESTATION_ENABLED = "false";
+    const { service, softwareKeyAttestation } = createService({
+      row: {
+        backend: KeyBackendId.SOFTWARE,
+        azureKeyName: null,
+        azureKeyId: null,
+      },
+    });
+    await expect(
+      service.getKeyAttestation(identifier, secrets)
+    ).rejects.toThrow(UnsupportedException);
+    expect(softwareKeyAttestation.attest).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown backend", async () => {

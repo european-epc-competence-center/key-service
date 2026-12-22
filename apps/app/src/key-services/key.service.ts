@@ -25,6 +25,7 @@ import { KeyExportService, KEY_EXPORT_VERSION } from "./key-export.service";
 import { SoftwareKeyAttestationService } from "./software-key-attestation";
 import { KeyType } from "../types";
 import { KeyBackendId } from "../types/key-backend.enum";
+import { versionFromGoogleKeyId } from "../google-cloud-hsm";
 import {
   ConfigurationException,
   KeyException,
@@ -34,6 +35,16 @@ import {
   AzureManagedHsmAttestationEvidence,
   AzureManagedHsmService,
 } from "../azure-managed-hsm";
+import { GoogleCloudHsmService } from "../google-cloud-hsm";
+import {
+  loadKeyBackend,
+  loadKeyCustodyConfig,
+} from "../config/key-backend.config";
+import {
+  publicJwkToMultibase,
+  verificationMethodFromPublicMultibase,
+  verifierFromPublicMultibase,
+} from "./hsm-public-key";
 
 @Injectable()
 export class KeyService {
@@ -42,7 +53,9 @@ export class KeyService {
     private readonly keyExportService: KeyExportService,
     private readonly softwareKeyAttestation: SoftwareKeyAttestationService,
     @Optional()
-    private readonly azureManagedHsmService?: AzureManagedHsmService
+    private readonly azureManagedHsmService?: AzureManagedHsmService,
+    @Optional()
+    private readonly googleCloudHsmService?: GoogleCloudHsmService
   ) {}
 
   async generateKeyPair(
@@ -53,6 +66,10 @@ export class KeyService {
   ): Promise<VerificationMethod> {
     if (!secrets || secrets.length === 0) {
       throw new Error("At least one secret must be provided");
+    }
+    const backend = loadKeyBackend();
+    if (backend !== KeyBackendId.SOFTWARE) {
+      return this.generateHsmKey(backend, keyType, keyFormat, identifier, secrets);
     }
     if (keyType === SignatureType.ED25519_2020) {
       return await this.generateEd25519Multikey(
@@ -85,6 +102,13 @@ export class KeyService {
   ): Promise<KeyPair> {
     if (!secrets || secrets.length === 0) {
       throw new Error("At least one secret must be provided");
+    }
+    const authorized = await this.keyStorageService.authorizeKeyAccess(
+      identifier,
+      secrets
+    );
+    if (this.keyStorageService.isHsmBackend(authorized.row.backend)) {
+      return this.hsmKeyPair(authorized, publicIdentifier);
     }
     const storedKey = await this.keyStorageService.retrieveKey(
       identifier,
@@ -230,6 +254,29 @@ export class KeyService {
    * @returns 
    */
   async deleteKey(identifier: string, secrets: string[]): Promise<void> {
+    const authorized = await this.keyStorageService.authorizeKeyAccess(
+      identifier,
+      secrets
+    );
+    if (authorized.row.backend === KeyBackendId.AZURE_MANAGED_HSM) {
+      if (!authorized.row.azureKeyName) {
+        throw new KeyException(
+          `HSM key for identifier ${identifier} is missing azureKeyName`
+        );
+      }
+      await this.requireAzureManagedHsm().deleteKey(authorized.row.azureKeyName);
+    }
+    if (authorized.row.backend === KeyBackendId.GOOGLE_CLOUD_HSM) {
+      if (!authorized.row.googleKeyName) {
+        throw new KeyException(
+          `HSM key for identifier ${identifier} is missing googleKeyName`
+        );
+      }
+      await this.requireGoogleCloudHsm().deleteKey(
+        authorized.row.googleKeyName,
+        versionFromGoogleKeyId(authorized.row.googleKeyId)
+      );
+    }
     return await this.keyStorageService.deleteKey(identifier, secrets);
   }
 
@@ -251,7 +298,16 @@ export class KeyService {
     const { row } = authorized;
 
     if (row.backend === KeyBackendId.SOFTWARE) {
+      if (!loadKeyCustodyConfig().softwareKeyAttestationEnabled) {
+        throw new UnsupportedException(
+          "Software key attestation is disabled. Set SOFTWARE_KEY_ATTESTATION_ENABLED=true."
+        );
+      }
       return this.issueSoftwareKeyAttestation(identifier, authorized, refresh);
+    }
+
+    if (row.backend === KeyBackendId.GOOGLE_CLOUD_HSM) {
+      return this.issueGoogleKeyAttestation(identifier, row, refresh);
     }
 
     if (row.backend !== KeyBackendId.AZURE_MANAGED_HSM) {
@@ -289,6 +345,61 @@ export class KeyService {
       identifier,
       azureKeyId: row.azureKeyId,
       azureKeyName: row.azureKeyName,
+      googleKeyId: null,
+      googleKeyName: null,
+      attestation: evidence,
+      attestationFetchedAt: fetchedAt.toISOString(),
+      refreshed: true,
+    };
+  }
+
+  private async issueGoogleKeyAttestation(
+    identifier: string,
+    row: {
+      googleKeyId: string | null;
+      googleKeyName: string | null;
+      attestation: string | null;
+      attestationFetchedAt: Date | null;
+    },
+    refresh: boolean
+  ): Promise<KeyAttestationResponse> {
+    if (!row.googleKeyName) {
+      throw new KeyException(
+        `HSM key for identifier ${identifier} is missing googleKeyName`
+      );
+    }
+    if (!refresh && row.attestation) {
+      return this.attestationFromCache(
+        KeyBackendId.GOOGLE_CLOUD_HSM,
+        identifier,
+        {
+          azureKeyId: null,
+          azureKeyName: null,
+          googleKeyId: row.googleKeyId,
+          googleKeyName: row.googleKeyName,
+          attestation: row.attestation,
+          attestationFetchedAt: row.attestationFetchedAt,
+        }
+      );
+    }
+    const google = this.requireGoogleCloudHsm();
+    const evidence = await google.getKeyAttestation(
+      row.googleKeyName,
+      versionFromGoogleKeyId(row.googleKeyId)
+    );
+    const fetchedAt = new Date();
+    await this.keyStorageService.updateAttestation(
+      identifier,
+      JSON.stringify(evidence),
+      fetchedAt
+    );
+    return {
+      backend: KeyBackendId.GOOGLE_CLOUD_HSM,
+      identifier,
+      azureKeyId: null,
+      azureKeyName: null,
+      googleKeyId: row.googleKeyId,
+      googleKeyName: row.googleKeyName,
       attestation: evidence,
       attestationFetchedAt: fetchedAt.toISOString(),
       refreshed: true,
@@ -332,6 +443,8 @@ export class KeyService {
       identifier,
       azureKeyId: null,
       azureKeyName: null,
+      googleKeyId: null,
+      googleKeyName: null,
       attestation: evidence,
       attestationFetchedAt: issuedAt.toISOString(),
       refreshed: true,
@@ -344,6 +457,8 @@ export class KeyService {
     row: {
       azureKeyId: string | null;
       azureKeyName: string | null;
+      googleKeyId?: string | null;
+      googleKeyName?: string | null;
       attestation: string | null;
       attestationFetchedAt: Date | null;
     }
@@ -356,6 +471,8 @@ export class KeyService {
       identifier,
       azureKeyId: row.azureKeyId,
       azureKeyName: row.azureKeyName,
+      googleKeyId: row.googleKeyId ?? null,
+      googleKeyName: row.googleKeyName ?? null,
       attestation: parseStoredAttestation(row.attestation),
       attestationFetchedAt: row.attestationFetchedAt?.toISOString() ?? null,
       refreshed: false,
@@ -372,6 +489,20 @@ export class KeyService {
     passphrase: string
   ): Promise<string> {
     this.assertSecrets(secrets);
+    const authorized = await this.keyStorageService.authorizeKeyAccess(
+      identifier,
+      secrets
+    );
+    if (this.keyStorageService.isHsmBackend(authorized.row.backend)) {
+      throw new UnsupportedException(
+        "HSM-backed keys cannot be exported"
+      );
+    }
+    if (!loadKeyCustodyConfig().keyExportEnabled) {
+      throw new UnsupportedException(
+        "Key export is disabled while software key attestation is enabled"
+      );
+    }
     const storedKey = await this.keyStorageService.retrieveKey(
       identifier,
       secrets
@@ -437,6 +568,166 @@ export class KeyService {
     }
   }
 
+  private async generateHsmKey(
+    backend: KeyBackendId,
+    signatureType: SignatureType,
+    keyFormat: KeyType,
+    identifier: string,
+    secrets: string[]
+  ): Promise<VerificationMethod> {
+    if (signatureType === SignatureType.ED25519_2020) {
+      throw new UnsupportedException(
+        "HSM backends support ES256 and PS256 only; use the software backend for Ed25519"
+      );
+    }
+    if (
+      signatureType !== SignatureType.ES256 &&
+      signatureType !== SignatureType.PS256
+    ) {
+      throw new UnsupportedException(`Unsupported key type: ${signatureType}`);
+    }
+
+    const created =
+      backend === KeyBackendId.GOOGLE_CLOUD_HSM
+        ? await this.createGoogleSigningKey(identifier, signatureType)
+        : await this.createAzureSigningKey(identifier, signatureType);
+
+    let storedId = identifier;
+    if (!storedId.split("#")[1]) {
+      storedId = `${identifier}#${created.publicKeyMultibase}`;
+    }
+    await this.keyStorageService.storeHsmKey({
+      identifier: storedId,
+      signatureType,
+      keyType: keyFormat,
+      publicKey: created.publicKeyMultibase,
+      secrets,
+      backend,
+      azureKeyId: created.azureKeyId,
+      azureKeyName: created.azureKeyName,
+      googleKeyId: created.googleKeyId,
+      googleKeyName: created.googleKeyName,
+    });
+    return verificationMethodFromPublicMultibase(
+      storedId,
+      signatureType,
+      keyFormat,
+      created.publicKeyMultibase
+    );
+  }
+
+  private async createAzureSigningKey(
+    identifier: string,
+    signatureType: SignatureType.ES256 | SignatureType.PS256
+  ): Promise<{
+    publicKeyMultibase: string;
+    azureKeyId: string;
+    azureKeyName: string;
+    googleKeyId: null;
+    googleKeyName: null;
+  }> {
+    const azure = this.requireAzureManagedHsm();
+    const name = azure.toKeyName(identifier);
+    const created = await azure.createSigningKey(
+      name,
+      signatureType === SignatureType.ES256 ? "ES256" : "PS256"
+    );
+    return {
+      publicKeyMultibase: await publicJwkToMultibase(
+        signatureType,
+        created.publicJwk
+      ),
+      azureKeyId: created.keyId,
+      azureKeyName: created.name,
+      googleKeyId: null,
+      googleKeyName: null,
+    };
+  }
+
+  private async createGoogleSigningKey(
+    identifier: string,
+    signatureType: SignatureType.ES256 | SignatureType.PS256
+  ): Promise<{
+    publicKeyMultibase: string;
+    azureKeyId: null;
+    azureKeyName: null;
+    googleKeyId: string;
+    googleKeyName: string;
+  }> {
+    const google = this.requireGoogleCloudHsm();
+    const name = google.toKeyName(identifier);
+    const created = await google.createSigningKey(
+      name,
+      signatureType === SignatureType.ES256 ? "ES256" : "PS256"
+    );
+    return {
+      publicKeyMultibase: await publicJwkToMultibase(
+        signatureType,
+        created.publicJwk
+      ),
+      azureKeyId: null,
+      azureKeyName: null,
+      googleKeyId: created.keyId,
+      googleKeyName: created.name,
+    };
+  }
+
+  private async hsmKeyPair(
+    authorized: AuthorizedKeyMaterial,
+    publicIdentifier: string
+  ): Promise<KeyPair> {
+    const { row, publicKey } = authorized;
+    if (typeof publicKey !== "string" || publicKey.length === 0) {
+      throw new KeyException(
+        `HSM key for identifier ${publicIdentifier} has no public key`
+      );
+    }
+    const signatureType = row.signatureType as SignatureType;
+    const algorithm = signatureType === SignatureType.ES256 ? "ES256" : "PS256";
+    if (
+      signatureType !== SignatureType.ES256 &&
+      signatureType !== SignatureType.PS256
+    ) {
+      throw new UnsupportedException(
+        `Unsupported HSM signature type ${signatureType}`
+      );
+    }
+
+    return {
+      id: publicIdentifier,
+      controller: publicIdentifier.split("#")[0],
+      publicKey,
+      privateKey: "",
+      keyType: row.keyType as KeyType,
+      signatureType,
+      signer: async () => ({
+        sign: async ({ data }) => {
+          const bytes =
+            typeof data === "string" ? new TextEncoder().encode(data) : data;
+          if (row.backend === KeyBackendId.GOOGLE_CLOUD_HSM) {
+            if (!row.googleKeyId) {
+              throw new KeyException("Google HSM key is missing googleKeyId");
+            }
+            return this.requireGoogleCloudHsm().signMessage(
+              row.googleKeyId,
+              algorithm,
+              bytes
+            );
+          }
+          if (!row.azureKeyId) {
+            throw new KeyException("Azure HSM key is missing azureKeyId");
+          }
+          return this.requireAzureManagedHsm().signMessage(
+            row.azureKeyId,
+            algorithm,
+            bytes
+          );
+        },
+      }),
+      verifier: () => verifierFromPublicMultibase(signatureType, publicKey),
+    };
+  }
+
   private requireAzureManagedHsm(): AzureManagedHsmService {
     if (!this.azureManagedHsmService?.isEnabled()) {
       throw new ConfigurationException(
@@ -445,6 +736,16 @@ export class KeyService {
       );
     }
     return this.azureManagedHsmService;
+  }
+
+  private requireGoogleCloudHsm(): GoogleCloudHsmService {
+    if (!this.googleCloudHsmService?.isEnabled()) {
+      throw new ConfigurationException(
+        "Google Cloud HSM is not enabled. Set GOOGLE_CLOUD_HSM_ENABLED=true " +
+          "and GOOGLE_CLOUD_HSM_PROJECT_ID / LOCATION / KEY_RING."
+      );
+    }
+    return this.googleCloudHsmService;
   }
 
   private assertMultibaseKey<

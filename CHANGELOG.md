@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional Google Cloud HSM backend (`apps/app/src/google-cloud-hsm/`) using Cloud KMS with `protectionLevel` `HSM` or `HSM_SINGLE_TENANT`. Configure with `GOOGLE_CLOUD_HSM_*` and `KEY_BACKEND=google-cloud-hsm`. Generate creates `EC_SIGN_P256_SHA256` or `RSA_SIGN_PSS_4096_SHA256` keys, signing uses `asymmetricSign` on a SHA-256 digest (ES256 DER signatures are converted to IEEE P1363), delete schedules version destruction, and `POST /attestation` returns Cloud HSM attestation evidence. Dependency: `@google-cloud/kms`. Helm: `keyService.googleCloudHsm` and `keyService.keyBackend`
+- `KEY_BACKEND` selects the generate backend (`software`, `azure-managed-hsm`, `google-cloud-hsm`). Only one backend may be active; boot fails if Azure and Google are both enabled or if `KEY_BACKEND` does not match the enabled HSM. HSM generate stores a public key plus `authProof`, refuses `/export`, and signs through the HSM. Ed25519 stays software-only
+- Software key attestation is opt-in via `SOFTWARE_KEY_ATTESTATION_ENABLED` (default off). When it is enabled, `POST /export` is refused and software attestation statements set `exportable: false`
 - `POST /attestation` hands out key attestation for an authorized key (`identifier` + `secrets`, optional `refresh`). Azure Managed HSM keys return cached evidence or a live `KeyClient.getKeyAttestation` result. Software keys get the same evidence shape, signed by a P-256 key derived with HKDF from the mounted signing secret (`SIGNING_KEY_PATH`). The certificate is self-signed and versioned `EECC-SW-1`; it is not a Marvell or Microsoft HSM chain
 - Optional Azure Key Vault Managed HSM Nest module (`apps/app/src/azure-managed-hsm/`), disabled by default. Configure with `AZURE_MANAGED_HSM_ENABLED`, `AZURE_MANAGED_HSM_URL` (`*.managedhsm.azure.net`), and `AZURE_MANAGED_HSM_KEY_PREFIX`. Helm: `keyService.azureManagedHsm`. Dependencies: `@azure/identity`, `@azure/keyvault-keys`. Service covers create (`EC-HSM` P-256 / `RSA-HSM` 4096), digest sign (`ES256`/`PS256`), soft-delete, and `getKeyAttestation`. Mappers and Nest DI override tokens keep the Azure client testable without a test-only service API. HSM generate/sign/export refusal wiring comes next
 - Potential JOSE algorithm roadmap in `docs/jose-algorithm-roadmap.md`. Records how `draft-jones-jose-update-alg-recommendations-00` would deprecate this service's Ed25519 and ES256 issuance, and a staged move toward ML-DSA-87 (RFC 9964). Issued algorithms are unchanged
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Override `brace-expansion` 1.x to `>=1.1.22 <2` and 5.x to `>=5.0.13 <6` (GHSA-6jwq-xf8q-xcwh). The lockfile resolves 1.1.22 and 5.1.2. Parents still request 1.1.21 and 5.0.12. The production copy is only used for the static migration glob
 
 ### Changed
+- Raise the app TypeScript target from `es2016` to `es2020` so BigInt literals in software attestation signing compile
 - Bump NestJS 11.2 packages to 11.2.12, `jose` to 6.2.18, and `@types/node` to 24.19.4
 - Stay on NestJS 11, TypeORM 0.3.31, and TypeScript 5.9.3
 

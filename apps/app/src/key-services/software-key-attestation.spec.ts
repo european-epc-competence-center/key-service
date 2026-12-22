@@ -121,7 +121,7 @@ describe("SoftwareKeyAttestationService", () => {
     expect(publicStatement.purpose).toBe("public-key");
     expect(privateStatement).toMatchObject({
       backend: "software",
-      exportable: true,
+      exportable: false,
       signatureType: SignatureType.ED25519_2020,
       publicKey: { kty: "OKP", crv: "Ed25519", x: ed25519.x },
     });

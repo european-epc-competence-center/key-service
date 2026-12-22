@@ -53,6 +53,17 @@ export class EncryptedKey {
   azureKeyName!: string | null;
 
   /**
+   * Full Google Cloud KMS version resource name
+   * (`projects/…/cryptoKeyVersions/{version}`). Prefer this for sign.
+   */
+  @Column({ type: "text", nullable: true })
+  googleKeyId!: string | null;
+
+  /** Google Cloud KMS cryptoKeyId used for delete / attestation. */
+  @Column({ type: "varchar", length: 63, nullable: true })
+  googleKeyName!: string | null;
+
+  /**
    * Encrypted random capability proving knowledge of `secrets` for HSM rows
    * (there is no private ciphertext to decrypt).
    */

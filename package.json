@@ -55,6 +55,7 @@
     "@digitalbazaar/vc": "^7.3.0",
     "@eecc/rsa-multikey": "^1.0.3",
     "@eecc/rsa-rdfc-2025-cryptosuite": "^1.0.1",
+    "@google-cloud/kms": "^6.5.1",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",

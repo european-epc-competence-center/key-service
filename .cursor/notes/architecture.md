@@ -17,6 +17,8 @@ AppModule
 ├── SoftwareKeyAttestationService (software `POST /attestation`; see azure-managed-hsm.md)
 ├── AzureManagedHsmModule (optional; see azure-managed-hsm.md)
 │   └── AzureManagedHsmService — create / sign-digest / attestation
+├── GoogleCloudHsmModule (optional; see google-cloud-hsm.md)
+│   └── GoogleCloudHsmService — Cloud KMS HSM create / sign-digest / attestation
 └── DocumentLoaderService (JSON-LD) → JsonLdContextCache (filesystem)
 ```
 

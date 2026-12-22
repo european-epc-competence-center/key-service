@@ -58,8 +58,8 @@ export interface SoftwareAttestationStatement {
   kid: string;
   signatureType: string;
   keyOps: string[];
-  /** Software keys can be exported with the caller's secrets. */
-  exportable: true;
+  /** False while software attestation is enabled, because `/export` is refused. */
+  exportable: boolean;
   created: string;
   issuedAt: string;
   publicKey: AttestationPublicJwk;
@@ -102,7 +102,7 @@ export class SoftwareKeyAttestationService {
       kid: input.kid,
       signatureType: input.signatureType,
       keyOps: [...KEY_OPS],
-      exportable: true,
+      exportable: false,
       created: created.toISOString(),
       issuedAt: issuedAt.toISOString(),
       publicKey,
@@ -303,7 +303,7 @@ function isStatement(value: unknown): value is SoftwareAttestationStatement {
     statement.version === SOFTWARE_KEY_ATTESTATION_VERSION &&
     (statement.purpose === "private-key" || statement.purpose === "public-key") &&
     statement.backend === "software" &&
-    statement.exportable === true &&
+    typeof statement.exportable === "boolean" &&
     typeof statement.kid === "string" &&
     typeof statement.publicKey === "object" &&
     statement.publicKey !== null

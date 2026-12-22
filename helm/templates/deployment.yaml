@@ -93,6 +93,36 @@ spec:
             - name: AZURE_CLIENT_ID
               value: {{ .Values.keyService.azureManagedHsm.workloadIdentity.clientId | quote }}
             {{- end }}
+            - name: KEY_BACKEND
+              value: {{ .Values.keyService.keyBackend | default "software" | quote }}
+            - name: SOFTWARE_KEY_ATTESTATION_ENABLED
+              value: {{ .Values.keyService.softwareKeyAttestation.enabled | default false | quote }}
+            - name: GOOGLE_CLOUD_HSM_ENABLED
+              value: {{ .Values.keyService.googleCloudHsm.enabled | quote }}
+            {{- if .Values.keyService.googleCloudHsm.projectId }}
+            - name: GOOGLE_CLOUD_HSM_PROJECT_ID
+              value: {{ .Values.keyService.googleCloudHsm.projectId | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.location }}
+            - name: GOOGLE_CLOUD_HSM_LOCATION
+              value: {{ .Values.keyService.googleCloudHsm.location | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.keyRing }}
+            - name: GOOGLE_CLOUD_HSM_KEY_RING
+              value: {{ .Values.keyService.googleCloudHsm.keyRing | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.keyPrefix }}
+            - name: GOOGLE_CLOUD_HSM_KEY_PREFIX
+              value: {{ .Values.keyService.googleCloudHsm.keyPrefix | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.protectionLevel }}
+            - name: GOOGLE_CLOUD_HSM_PROTECTION_LEVEL
+              value: {{ .Values.keyService.googleCloudHsm.protectionLevel | quote }}
+            {{- end }}
+            {{- if .Values.keyService.googleCloudHsm.singleTenantInstance }}
+            - name: GOOGLE_CLOUD_HSM_SINGLE_TENANT_INSTANCE
+              value: {{ .Values.keyService.googleCloudHsm.singleTenantInstance | quote }}
+            {{- end }}
           volumeMounts:
             - name: signing-key
               mountPath: /run/secrets/signing-key

@@ -28,7 +28,7 @@ key-service/
 ├── contexts/                   # Bundled JSON-LD @context cache (incl. `gs1/`; inject extras at /contexts)
 ├── docker/                     # Docker configuration
 ├── docs/                       # Security and architecture documentation (incl. `azure-managed-hsm-integration.md`)
-│                               # Azure HSM Nest module: `apps/app/src/azure-managed-hsm/` (optional, disabled by default)
+│                               # Azure HSM: `apps/app/src/azure-managed-hsm/`; Google Cloud HSM: `apps/app/src/google-cloud-hsm/` (both optional, disabled by default)
 ├── helm/                       # Kubernetes Helm chart
 ├── migrations/                 # Database migrations
 ├── scripts/                    # Build and release scripts
@@ -100,9 +100,9 @@ Based on `docs/security_and_key_management_concept.md`, the system implements:
 - `POST /sign/vp/:type` - Sign verifiable presentations (type: jwt, data-integrity, sd-jwt)
 - `POST /sign/pop/:type` - Same `type` enum as `/sign/vp`; body `SignRequestDto` (same as `/sign/vp`)
 - `POST /generate` - Generate new key pairs (algorithms: Ed25519, ES256, PS256). Response is `{ verificationMethod, signatureType, keyType }`, same shape as `POST /import`
-- `POST /export` - Export a stored key as a passphrase-encrypted compact JWE (`PBES2-HS512+A256KW` + `A256GCM`). Caller sends storage `secrets` plus a `passphrase`
+- `POST /export` - Export a stored key as a passphrase-encrypted compact JWE (`PBES2-HS512+A256KW` + `A256GCM`). Caller sends storage `secrets` plus a `passphrase`. Refused for HSM keys and when `SOFTWARE_KEY_ATTESTATION_ENABLED=true`
 - `POST /import` - Import that JWE with the `passphrase` and store it under new `secrets` (optional new `identifier`). Response is `{ verificationMethod, signatureType, keyType }` from the stored row. The JWE protected header carries the same two type fields so the file can be identified before decrypt
-- `POST /attestation` - Key attestation (`identifier` + `secrets`, optional `refresh`). HSM: row cache or live `getKeyAttestation`. Software: same evidence shape, signed by a P-256 key derived from the mounted signing secret (`EECC-SW-1`, not a Marvell chain)
+- `POST /attestation` - Key attestation (`identifier` + `secrets`, optional `refresh`). HSM: row cache or live attestation. Software: only when `SOFTWARE_KEY_ATTESTATION_ENABLED=true`; same evidence shape, signed from the mounted signing secret (`EECC-SW-1`, not a Marvell chain)
 - **Note**: All POST endpoints automatically support encrypted requests (decryption handled in AppService layer for enhanced security)
 - `GET /health` - General health check
 - `GET /health/liveness` - Kubernetes liveness probe
@@ -120,12 +120,13 @@ All signing and generation requests use:
 
 - [architecture.md](./architecture.md) - Detailed technical architecture
 - [security.md](./security.md) - Security implementation, audit framework, dependency/supply-chain notes (overrides for `undici@5`, `glob@10`/`glob@13`, `minimatch@10`; Node 24.22.3 is the current 24 LTS security release)
-- [azure-managed-hsm.md](./azure-managed-hsm.md) - Optional Azure Managed HSM Nest module: enable/env, API map (create/sign-hash/attestation), integration status
+- [azure-managed-hsm.md](./azure-managed-hsm.md) - Optional Azure Managed HSM Nest module: enable/env, API map (create/sign-hash/attestation), integration status, cheap testing, non-Azure WSCD options, Google/OVH API comparison
+- [google-cloud-hsm.md](./google-cloud-hsm.md) - Optional Google Cloud HSM Nest module: Cloud KMS API map, env/Helm, Node sample comparison, spec notes (`primary` omitted on asymmetric keys, CRC32C, attestation)
 - [data-integrity-signatures.md](./data-integrity-signatures.md) - Data Integrity proofs (`eddsa-rdfc-2022`, `ecdsa-rdfc-2019`, `@eecc/rsa-rdfc-2025-cryptosuite`)
 - [input-validation-implementation.md](./input-validation-implementation.md) - Input validation security implementation (2025-10-07)
 - [development.md](./development.md) - Development workflows and patterns
 - [deployment.md](./deployment.md) - Helm, Docker and deployment configuration
-- [testing.md](./testing.md) - Testing strategies and patterns
+- [testing.md](./testing.md) - Testing strategies and patterns (Postgres required; Azure HSM tests use mocks, not a live pool)
 
 ## Implementation Plans
 

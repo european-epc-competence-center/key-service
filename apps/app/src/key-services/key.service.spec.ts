@@ -1181,6 +1181,27 @@ describe("KeyService", () => {
     const passphrase = "correct-horse-battery";
     const importedSecrets = ["imported-secret-67890"];
 
+    it("refuses export when software key attestation is enabled", async () => {
+      process.env.SOFTWARE_KEY_ATTESTATION_ENABLED = "true";
+      try {
+        await service.generateKeyPair(
+          SignatureType.ES256,
+          KeyType.MULTIKEY,
+          `${mockIdentifier}-attest-export`,
+          mockSecrets
+        );
+        await expect(
+          service.exportKey(
+            `${mockIdentifier}-attest-export`,
+            mockSecrets,
+            passphrase
+          )
+        ).rejects.toThrow(/export is disabled/);
+      } finally {
+        delete process.env.SOFTWARE_KEY_ATTESTATION_ENABLED;
+      }
+    });
+
     async function roundTrip(
       signatureType: SignatureType,
       keyType: KeyType,

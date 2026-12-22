@@ -175,6 +175,24 @@ PBKDF2_ITERATIONS=100000     # PBKDF2 iterations for key derivation (default: 10
 # Colon-separated dirs with manifest.json + *.jsonld (see contexts/README.md).
 # Image default: /app/contexts:/contexts — bundled contexts never need network fetch.
 # JSONLD_CONTEXT_DIRS=/app/contexts:/contexts
+
+# Key custody backend for POST /generate (default: software)
+# KEY_BACKEND=software
+# KEY_BACKEND=azure-managed-hsm
+# KEY_BACKEND=google-cloud-hsm
+# Only one backend may be active. An enabled HSM requires KEY_BACKEND to match.
+
+# Software key attestation (lab). Default off. When true, POST /export is refused.
+# SOFTWARE_KEY_ATTESTATION_ENABLED=true
+
+# Google Cloud HSM (Cloud KMS). Enabled when project, location, and key ring are set.
+# GOOGLE_CLOUD_HSM_ENABLED=true
+# GOOGLE_CLOUD_HSM_PROJECT_ID=my-project-1
+# GOOGLE_CLOUD_HSM_LOCATION=europe-west3
+# GOOGLE_CLOUD_HSM_KEY_RING=key-service
+# GOOGLE_CLOUD_HSM_KEY_PREFIX=ks-
+# GOOGLE_CLOUD_HSM_PROTECTION_LEVEL=hsm
+# GOOGLE_APPLICATION_CREDENTIALS=/path/to/adc.json
 ```
 
 ### JSON-LD context cache

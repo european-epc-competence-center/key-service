@@ -209,13 +209,13 @@ describe("signing performance", () => {
       await record(
         "decrypt private key (PBKDF2)",
         sample(SAMPLES, uncached(() =>
-          secretService.decrypt(stored.encryptedPrivateKey, SECRETS)
+          secretService.decrypt(stored.encryptedPrivateKey!, SECRETS)
         ))
       );
       await record(
         "decrypt private key (PBKDF2 cache warm)",
         sample(SAMPLES, () =>
-          secretService.decrypt(stored.encryptedPrivateKey, SECRETS)
+          secretService.decrypt(stored.encryptedPrivateKey!, SECRETS)
         )
       );
       await record(

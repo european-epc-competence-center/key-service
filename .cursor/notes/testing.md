@@ -51,7 +51,7 @@ Config modules that read `process.env` at import time need vars set at module to
 
 ### Jest emit target
 
-Unit, e2e, and perf Jest configs set ts-jest `target` to `ES2022`. The app `tsconfig` target is `es2016`, and that downlevel moves `jose` 6.2 class fields (`code` on `Error` subclasses) ahead of `super()`. Webpack externalizes `jose` (`require("jose")`), so production Node runs the published file.
+Unit, e2e, and perf Jest configs set ts-jest `target` to `ES2022`. The app `tsconfig` target is `es2020` so BigInt literals in software attestation compile. Webpack externalizes `jose` (`require("jose")`), so production Node runs the published file.
 
 ### Signing key
 `SecretService` requires a signing key file (≥32 chars). E2E uses a temp key from `test-setup.ts`; some unit tests mock `fs.readFileSync`.
@@ -67,6 +67,10 @@ Unit, e2e, and perf Jest configs set ts-jest `target` to `ES2022`. The app `tsco
 `apps/app/test/signing.perf.spec.ts` (`npm run test:perf`, Jest config `apps/app/test/jest-perf.json`). Excluded from unit and e2e. Needs the test DB.
 
 Each production sign pays three PBKDF2 derivations (`PBKDF2_ITERATIONS`, default 100000) unless `SecretService` still holds them: identifier hash, private-key decrypt, public-key decrypt, plus one indexed `findOne`. Hits reset a 10 second TTL. Cold samples in the perf spec call `clearDerivationCache()`. There is no decrypted-key cache. A cold sign is ~50 ms of PBKDF2; the database read is ~2 ms; a warm JWT sign is a few milliseconds; a cached-key JWT signature is ~0.2 ms. Warm Data Integrity canonicalization is a few milliseconds; the first sign after `JsonLdContextCache.reset()` is slower (~20–30 ms).
+
+## Azure Managed HSM
+
+Unit tests mock the Azure and Google KMS clients. A live Managed HSM pool is expensive (~$3.20/hour) and is not required for CI. See [azure-managed-hsm.md](./azure-managed-hsm.md) and [google-cloud-hsm.md](./google-cloud-hsm.md).
 
 ## Related files
 
